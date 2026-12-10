@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+public/poultryguard-icon-192.png
+public/poultryguard-icon-512.png
