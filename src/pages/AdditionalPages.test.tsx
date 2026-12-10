@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FarmProvider } from '../state/FarmProvider';
-import { AlertsPage, MarketPage } from './AdditionalPages';
+import { AlertsPage, MarketPage, SensorsPage } from './AdditionalPages';
 
 const memoryStorage = new Map<string, string>();
 
@@ -45,6 +45,27 @@ describe('expanded farm workflows', () => {
         extension?: { buyers?: { id: string; inquiries: number }[] };
       };
       expect(saved.extension?.buyers?.find((buyer) => buyer.id === 'buyer-nile')?.inquiries).toBe(1);
+    });
+  });
+
+  it('registers planned camera hardware without claiming a live connection', async () => {
+    renderPage(<SensorsPage />);
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Device name' }), { target: { value: 'House 2 flock camera' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Device type' }), { target: { value: 'Computer vision camera' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Install area' }), { target: { value: 'House 2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add planned device' }));
+
+    await waitFor(() => {
+      const saved = JSON.parse(window.localStorage.getItem('poultryguard-state') ?? '{}') as {
+        extension?: { sensors?: { name: string; house: string; integrationStatus: string; capabilities: string[] }[] };
+      };
+      const camera = saved.extension?.sensors?.find((device) => device.name === 'House 2 flock camera');
+      expect(camera).toMatchObject({
+        house: 'House 2',
+        integrationStatus: 'Planned',
+        capabilities: ['bird counting', 'flock observation'],
+      });
     });
   });
 });

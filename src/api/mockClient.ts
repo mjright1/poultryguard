@@ -105,9 +105,11 @@ export const seedState: FarmState = {
       requests: [],
     },
     sensors: [
-      { id: 'sensor-1', name: 'House 1 climate logger', house: 'House 1', type: 'Temperature / humidity', status: 'Online', lastReading: '26°C · 62% RH', calibratedAt: 'Nov 28', maintenance: false },
-      { id: 'sensor-2', name: 'House 2 climate logger', house: 'House 2', type: 'Temperature / humidity', status: 'Needs review', lastReading: '29°C · 71% RH', calibratedAt: 'Oct 15', maintenance: true },
-      { id: 'sensor-3', name: 'Feed store scale', house: 'Feed store', type: 'Weight', status: 'Offline', lastReading: 'No recent reading', calibratedAt: 'Nov 02', maintenance: false },
+      { id: 'sensor-1', name: 'House 1 climate logger', house: 'House 1', type: 'Temperature / humidity', capabilities: ['temperature', 'humidity'], connection: 'Wi-Fi', integrationStatus: 'Local simulation', status: 'Online', lastReading: '26°C · 62% RH', calibratedAt: 'Nov 28', maintenance: false },
+      { id: 'sensor-2', name: 'House 2 climate logger', house: 'House 2', type: 'Temperature / humidity', capabilities: ['temperature', 'humidity'], connection: 'Wi-Fi', integrationStatus: 'Local simulation', status: 'Needs review', lastReading: '29°C · 71% RH', calibratedAt: 'Oct 15', maintenance: true },
+      { id: 'sensor-3', name: 'Feed store scale', house: 'Feed store', type: 'Weight', capabilities: ['weight measurement'], connection: 'USB / serial', integrationStatus: 'Local simulation', status: 'Offline', lastReading: 'No recent reading', calibratedAt: 'Nov 02', maintenance: false },
+      { id: 'camera-house-1', name: 'House 1 flock camera', house: 'House 1', type: 'Computer vision camera', capabilities: ['bird counting', 'flock observation'], connection: 'Edge gateway', integrationStatus: 'Planned', status: 'Offline', lastReading: 'No live connection', calibratedAt: 'Not calibrated', maintenance: false },
+      { id: 'counter-house-1', name: 'Egg line counter', house: 'House 1', type: 'Dedicated egg counter', capabilities: ['egg counting', 'batch reconciliation'], connection: 'Edge gateway', integrationStatus: 'Planned', status: 'Offline', lastReading: 'No live connection', calibratedAt: 'Not calibrated', maintenance: false },
     ],
     finance: [
       { id: 'finance-1', date: 'Today', type: 'Income', category: 'Egg sales', amount: 250000, note: 'Local synthetic estimate' },

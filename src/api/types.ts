@@ -180,11 +180,27 @@ export interface CooperativeState {
   requests: CooperativeRequest[];
 }
 
+export type DeviceCapability =
+  | 'bird counting'
+  | 'egg counting'
+  | 'flock observation'
+  | 'batch reconciliation'
+  | 'temperature'
+  | 'humidity'
+  | 'air quality'
+  | 'weight measurement';
+
+export type DeviceConnection = 'Edge gateway' | 'Wi-Fi' | 'Ethernet' | 'USB / serial';
+export type DeviceIntegrationStatus = 'Local simulation' | 'Planned' | 'Connected';
+
 export interface SensorDevice {
   id: string;
   name: string;
   house: string;
   type: string;
+  capabilities?: DeviceCapability[];
+  connection?: DeviceConnection;
+  integrationStatus?: DeviceIntegrationStatus;
   status: 'Online' | 'Needs review' | 'Offline';
   lastReading: string;
   calibratedAt: string;

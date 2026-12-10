@@ -8,6 +8,8 @@ import {
   CloudRegular,
   DocumentArrowDownRegular,
   DeviceEqRegular,
+  CameraRegular,
+  FoodEggRegular,
   HeartPulseRegular,
   LocationRegular,
   WalletRegular,
@@ -20,6 +22,8 @@ import type {
   HousingRecord,
   KnowledgeArticle,
   LocalUser,
+  DeviceCapability,
+  DeviceConnection,
   SensorDevice,
 } from '../api/types';
 import { makeAudit, makeRecordId } from '../utils/records';
@@ -395,14 +399,61 @@ export function CooperativePage() {
   );
 }
 
+const deviceCapabilities = {
+  'Computer vision camera': ['bird counting', 'flock observation'],
+  'Dedicated egg counter': ['egg counting', 'batch reconciliation'],
+  'Environmental sensor': ['temperature', 'humidity', 'air quality'],
+  'Digital weighing scale': ['weight measurement'],
+} satisfies Record<string, DeviceCapability[]>;
+
+type DeviceType = keyof typeof deviceCapabilities;
+
 export function SensorsPage() {
   const { extension, update } = useExtension();
+  const [deviceName, setDeviceName] = useState('');
+  const [deviceType, setDeviceType] = useState<DeviceType>('Computer vision camera');
+  const [deviceArea, setDeviceArea] = useState('House 1');
+  const [connection, setConnection] = useState<DeviceConnection>('Edge gateway');
+  const addDevice = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const name = deviceName.trim();
+    const area = deviceArea.trim();
+    if (!name || !area) return;
+    const device: SensorDevice = {
+      id: makeRecordId('device'),
+      name,
+      house: area,
+      type: deviceType,
+      capabilities: deviceCapabilities[deviceType],
+      connection,
+      integrationStatus: 'Planned',
+      status: 'Offline',
+      lastReading: 'No live connection',
+      calibratedAt: 'Not calibrated',
+      maintenance: false,
+    };
+    update((current) => ({ ...current, sensors: [device, ...current.sensors] }), 'Hardware device planned', `${device.name} · ${device.type}`);
+    setDeviceName('');
+  };
   const changeDevice = (device: SensorDevice, patch: Partial<SensorDevice>, action: string) => update((current) => ({ ...current, sensors: current.sensors.map((item) => item.id === device.id ? { ...item, ...patch } : item) }), action, device.name);
   return (
-    <PageFrame eyebrow="Farm services" title="Sensor management" description="Maintain a synthetic device register and record calibration or maintenance actions.">
-      <Notice><DeviceEqRegular /> All devices and readings shown here are synthetic records. No sensor is connected to this application.</Notice>
-      <div className="expanded-table-wrap"><table className="expanded-table"><thead><tr><th>Device</th><th>House / type</th><th>Sample status & reading</th><th>Calibration</th><th>Maintenance</th><th>Actions</th></tr></thead><tbody>{extension.sensors.map((device) => <tr key={device.id}><td><strong>{device.name}</strong><small>{device.id}</small></td><td>{device.house}<small>{device.type}</small></td><td><Badge color={device.status === 'Online' ? 'success' : device.status === 'Offline' ? 'subtle' : 'warning'}>{device.status}</Badge><small>{device.lastReading}</small></td><td>{device.calibratedAt}</td><td>{device.maintenance ? <Badge color="warning">Scheduled</Badge> : <Badge color="success">Not scheduled</Badge>}</td><td className="row-actions"><Button size="small" appearance="secondary" onClick={() => changeDevice(device, { calibratedAt: 'Today' }, 'Sensor calibration noted')}><WrenchScrewdriverRegular /> Calibrate</Button><Button size="small" appearance="subtle" onClick={() => changeDevice(device, { maintenance: !device.maintenance }, 'Sensor maintenance updated')}>{device.maintenance ? 'Clear maintenance' : 'Schedule maintenance'}</Button></td></tr>)}</tbody></table></div>
-      <Text className="muted-copy">Calibration and maintenance buttons create local notes only. They do not communicate with equipment.</Text>
+    <PageFrame eyebrow="Farm services" title="Hardware & sensors" description="Plan cameras, egg counters, and farm sensors by capability, location, and connection type.">
+      <Notice><DeviceEqRegular /> Registry entries are stored on this device. Planned hardware has no live telemetry until an edge gateway and backend are connected.</Notice>
+      <Panel title="Register hardware">
+        <form className="expanded-form" onSubmit={addDevice}>
+          <label>Device name<Input required maxLength={70} value={deviceName} onChange={(_, data) => setDeviceName(data.value)} placeholder="e.g. House 2 flock camera" /></label>
+          <label>Device type<Select value={deviceType} onChange={(_, data) => setDeviceType(data.value as DeviceType)}>{Object.keys(deviceCapabilities).map((type) => <option key={type}>{type}</option>)}</Select></label>
+          <label>Install area<Input required maxLength={50} value={deviceArea} onChange={(_, data) => setDeviceArea(data.value)} placeholder="House, egg line, or store" /></label>
+          <label>Connection path<Select value={connection} onChange={(_, data) => setConnection(data.value as DeviceConnection)}><option>Edge gateway</option><option>Wi-Fi</option><option>Ethernet</option><option>USB / serial</option></Select></label>
+          <Text className="muted-copy">Planned capabilities: {deviceCapabilities[deviceType].join(', ')}</Text>
+          <Button type="submit" appearance="primary" icon={<DeviceEqRegular />}>Add planned device</Button>
+        </form>
+      </Panel>
+      <Panel title="Device registry">
+        <div className="expanded-table-wrap"><table className="expanded-table"><thead><tr><th>Device</th><th>Area / type</th><th>Capabilities</th><th>Connection</th><th>Status & reading</th><th>Integration</th><th>Calibration</th><th>Maintenance</th><th>Actions</th></tr></thead><tbody>{extension.sensors.map((device) => <tr key={device.id}><td><strong>{device.name}</strong><small>{device.id}</small></td><td>{device.house}<small>{device.type}</small></td><td>{device.capabilities?.join(', ') ?? 'Not specified'}</td><td>{device.connection ?? 'Not specified'}</td><td><Badge color={device.status === 'Online' ? 'success' : device.status === 'Offline' ? 'subtle' : 'warning'}>{device.status}</Badge><small>{device.lastReading}</small></td><td><Badge appearance="outline">{device.integrationStatus ?? 'Local simulation'}</Badge></td><td>{device.calibratedAt}</td><td>{device.maintenance ? <Badge color="warning">Scheduled</Badge> : <Badge color="success">Not scheduled</Badge>}</td><td className="row-actions"><Button size="small" appearance="secondary" onClick={() => changeDevice(device, { calibratedAt: 'Today' }, 'Sensor calibration noted')}><WrenchScrewdriverRegular /> Calibrate</Button><Button size="small" appearance="subtle" onClick={() => changeDevice(device, { maintenance: !device.maintenance }, 'Sensor maintenance updated')}>{device.maintenance ? 'Clear maintenance' : 'Schedule maintenance'}</Button></td></tr>)}</tbody></table></div>
+      </Panel>
+      <Notice tone="warning"><CameraRegular /> Camera streams, computer-vision inference, and egg-count events need an on-farm edge service; this browser registry does not access cameras or serial devices.</Notice>
+      <Text className="muted-copy"><FoodEggRegular /> Calibration and maintenance actions create local notes only; no equipment is contacted.</Text>
     </PageFrame>
   );
 }
