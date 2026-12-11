@@ -24,8 +24,13 @@ import {
 } from '@fluentui/react-icons';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import type { FarmSettings, Language, ThemePreference } from '../api/types';
-import { t } from '../i18n/translations';
+import type { CountryCode, FarmSettings, Language, ThemePreference } from '../api/types';
+import {
+  COUNTRY_OPTIONS,
+  LANGUAGE_METADATA,
+  getLanguagesForCountry,
+  t,
+} from '../i18n/translations';
 import { useFarm } from '../state/FarmProvider';
 import { AppDialog } from '../components/AppDialog';
 import { HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
@@ -33,7 +38,11 @@ import { HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitiv
 type SettingsTab = 'regional' | 'preferences' | 'profile' | 'data';
 
 function isLanguage(value: string | undefined): value is Language {
-  return value === 'en' || value === 'lg' || value === 'rn';
+  return value === 'en' || value === 'lg' || value === 'nyn' || value === 'ttj';
+}
+
+function isCountry(value: string | undefined): value is CountryCode {
+  return value === 'UG' || value === 'KE' || value === 'TZ' || value === 'RW';
 }
 
 function isTheme(value: string | undefined): value is ThemePreference {
@@ -106,11 +115,36 @@ export function SettingsPage() {
 
           {activeTab === 'regional' ? (
             <div className="settings-form">
-              <Field label={t(language, 'language')}>
-                <Dropdown value={draft.language === 'en' ? 'English' : draft.language === 'lg' ? 'Luganda' : 'Runyankole/Rutooro'} selectedOptions={[draft.language]} onOptionSelect={(_, data) => {
-                  if (isLanguage(data.optionValue)) updateDraft({ language: data.optionValue });
-                }}>
-                  <Option value="en" text="English">English</Option><Option value="lg" text="Luganda">Luganda</Option><Option value="rn" text="Runyankole/Rutooro">Runyankole/Rutooro</Option>
+              <Field label={t(language, 'country')}>
+                <Dropdown
+                  value={COUNTRY_OPTIONS.find((c) => c.code === (draft.country ?? 'UG'))?.name ?? 'Uganda'}
+                  selectedOptions={[draft.country ?? 'UG']}
+                  onOptionSelect={(_, data) => {
+                    if (isCountry(data.optionValue)) {
+                      const supported = getLanguagesForCountry(data.optionValue);
+                      const nextLang = supported.includes(draft.language) ? draft.language : supported[0]!;
+                      updateDraft({ country: data.optionValue, language: nextLang });
+                    }
+                  }}
+                >
+                  {COUNTRY_OPTIONS.map((c) => (
+                    <Option key={c.code} value={c.code} text={c.name}>{c.name}</Option>
+                  ))}
+                </Dropdown>
+              </Field>
+              <Field label={t(language, 'language')} hint={LANGUAGE_METADATA[draft.language].voiceSupportNote}>
+                <Dropdown
+                  value={LANGUAGE_METADATA[draft.language].label}
+                  selectedOptions={[draft.language]}
+                  onOptionSelect={(_, data) => {
+                    if (isLanguage(data.optionValue)) updateDraft({ language: data.optionValue });
+                  }}
+                >
+                  {getLanguagesForCountry(draft.country ?? 'UG').map((langCode) => (
+                    <Option key={langCode} value={langCode} text={LANGUAGE_METADATA[langCode].label}>
+                      {LANGUAGE_METADATA[langCode].label}
+                    </Option>
+                  ))}
                 </Dropdown>
               </Field>
               <Field label={t(language, 'units')}>
@@ -175,8 +209,8 @@ export function SettingsPage() {
           </div>
         </Card>
         <Card className="settings-aside content-card">
-          <CardHeader header={<SectionHeading title="Your workspace, your control" icon={<ShieldCheckmarkRegular />} />} description="PoultryGuard local operations workspace" />
-          <div className="setting-feature"><GlobeRegular /><div><strong>Language</strong><Caption1>English, Luganda, and Runyankole/Rutooro</Caption1></div></div>
+          <CardHeader header={<SectionHeading title="Your workspace, your control" icon={<ShieldCheckmarkRegular />} />} description="FLOCKORA operations workspace" />
+          <div className="setting-feature"><GlobeRegular /><div><strong>{t(language, 'language')}</strong><Caption1>English, Luganda, Runyankole, and Rutooro</Caption1></div></div>
           <div className="setting-feature"><SettingsRegular /><div><strong>Appearance</strong><Caption1>Light, dark, and device-preference themes</Caption1></div></div>
           <div className="setting-feature"><ShieldCheckmarkRegular /><div><strong>Local persistence</strong><Caption1>No network or provider integration. Reset anytime from Local data.</Caption1></div></div>
           <div className="notice-card notice-card--info"><Body1>This workspace stores your operational records on this device. Keep a separate production backup before expanding use.</Body1></div>

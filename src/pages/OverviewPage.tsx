@@ -11,12 +11,12 @@ import {
   TableHeader,
   TableHeaderCell,
   TableRow,
-  Title3,
 } from '@fluentui/react-components';
 import {
   ArrowRightRegular,
   CheckmarkRegular,
   ClipboardTaskRegular,
+  DataBarVerticalRegular,
   FoodEggRegular,
   FoodRegular,
   PeopleRegular,
@@ -24,11 +24,13 @@ import {
 } from '@fluentui/react-icons';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { calculateTrustScore } from '../finance/agriCredit';
 import { usePreviewState } from '../hooks/usePreviewState';
 import { t } from '../i18n/translations';
 import { useFarm } from '../state/FarmProvider';
 import { makeAudit } from '../utils/records';
 import { DataRegion, HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
+import { BarChartVisual, RadialGauge, SegmentedStrip } from '../components/VisualCharts';
 
 function MetricCard({ label, value, note, icon, accent = false }: {
   label: string;
@@ -57,6 +59,17 @@ export function OverviewPage() {
   const todayEggs = state.eggs.filter((batch) => batch.collectedAt.startsWith('Today')).reduce((total, batch) => total + batch.count, 0);
   const openTasks = state.tasks.filter((task) => !task.completed);
 
+  const totalBirds = state.flocks.reduce((sum, f) => sum + f.birds, 0);
+  const avgLayTarget = state.flocks.length
+    ? Math.round(state.flocks.reduce((sum, f) => sum + f.targetPercent, 0) / state.flocks.length)
+    : 0;
+  const avgEggQuality = state.eggs.length
+    ? Math.round(state.eggs.reduce((sum, b) => sum + b.qualityPercent, 0) / state.eggs.length)
+    : 0;
+  const reconciledEggs = state.eggs.filter((b) => b.status === 'Reconciled').reduce((s, b) => s + b.count, 0);
+  const reviewEggs = state.eggs.filter((b) => b.status === 'Needs review').reduce((s, b) => s + b.count, 0);
+  const trustScore = calculateTrustScore(state).score;
+
   const addFlock = () => navigate('/flocks?action=add');
   const recordEgg = () => navigate('/eggs?action=capture');
 
@@ -69,19 +82,77 @@ export function OverviewPage() {
         action={<Badge appearance="tint" color="success" icon={<SparkleRegular />}>{t(language, 'systemStatus')}</Badge>}
       />
       <HeroPanel
-        eyebrow="FARM OPERATIONS · 9 DECEMBER 2026"
-        title="A steady day across the houses."
-        description="Three active flocks are on track. Review today's collections and keep the next farm tasks moving."
+        eyebrow="FLOCKORA INTELLIGENCE · VISUAL FARM OVERVIEW"
+        title="Live flock pulse at a glance."
+        description={`${totalBirds.toLocaleString()} birds across ${state.flocks.length} flocks · Offline-capable & consent-secured.`}
         primaryAction={<Button appearance="primary" icon={<FoodEggRegular />} onClick={recordEgg}>{t(language, 'recordCollection')}</Button>}
         secondaryAction={<Button appearance="secondary" icon={<PeopleRegular />} onClick={addFlock}>{t(language, 'addFlock')}</Button>}
       />
 
-      <section className="metric-grid" aria-label="Farm summary">
-        <MetricCard label={t(language, 'activeFlocks')} value={String(state.flocks.length)} note="Healthy across all houses" icon={<PeopleRegular />} accent />
-        <MetricCard label={t(language, 'todaysEggs')} value={todayEggs.toLocaleString()} note="12% above yesterday" icon={<FoodEggRegular />} />
-        <MetricCard label={t(language, 'feedRemaining')} value="486 kg" note="About 7 days of feed" icon={<FoodRegular />} />
-        <MetricCard label={t(language, 'openTasks')} value={String(state.taskCount)} note="2 due today · plan your day" icon={<ClipboardTaskRegular />} />
+      {/* Visual KPI Gauges */}
+      <section className="visual-gauge-grid" aria-label="Visual performance gauges">
+        <RadialGauge value={trustScore} label="FLOCKORA Trust Score" sublabel="Biological collateral index" unit="/100" tone="brand" />
+        <RadialGauge value={avgLayTarget} label="Avg Lay Target" sublabel={`${state.flocks.length} active flocks`} tone="brand" />
+        <RadialGauge value={avgEggQuality} label="Egg Quality" sublabel={`${todayEggs} eggs today`} tone="accent" />
+        <RadialGauge
+          value={state.extension.houses.filter((h) => h.humidity <= 70).length}
+          max={Math.max(state.extension.houses.length, 1)}
+          label="Climate Optimal Houses"
+          sublabel={`${state.extension.houses.length} houses monitored`}
+          unit={`/${state.extension.houses.length}`}
+          tone="warning"
+        />
       </section>
+
+      <section className="metric-grid" aria-label="Farm summary">
+        <MetricCard label={t(language, 'activeFlocks')} value={String(state.flocks.length)} note={`${totalBirds.toLocaleString()} total birds`} icon={<PeopleRegular />} accent />
+        <MetricCard label={t(language, 'todaysEggs')} value={todayEggs.toLocaleString()} note={`${state.eggs.length} batches logged`} icon={<FoodEggRegular />} />
+        <MetricCard label={t(language, 'feedRemaining')} value="486 kg" note="Sample estimate · ~7 days" icon={<FoodRegular />} />
+        <MetricCard label={t(language, 'openTasks')} value={String(state.taskCount)} note={`${openTasks.length} active tasks`} icon={<ClipboardTaskRegular />} />
+      </section>
+
+      {/* Graphical Flock & Egg Charts */}
+      <div className="content-grid content-grid--two">
+        <Card className="content-card">
+          <CardHeader
+            header={<SectionHeading title="Birds by Flock & House" icon={<DataBarVerticalRegular />} />}
+            description="Visual flock population distribution"
+          />
+          <BarChartVisual
+            title="Birds per flock"
+            data={state.flocks.map((f, i) => ({
+              label: f.id,
+              sublabel: f.house,
+              value: f.birds,
+              tone: i % 2 === 1 ? 'accent' : 'brand',
+            }))}
+          />
+        </Card>
+
+        <Card className="content-card">
+          <CardHeader
+            header={<SectionHeading title="Egg Ledger Reconciliation Split" icon={<FoodEggRegular />} />}
+            description="Confirmed vs pending human review"
+          />
+          <BarChartVisual
+            title="Egg batch counts"
+            data={state.eggs.slice(0, 5).map((b) => ({
+              label: b.id.slice(-6),
+              sublabel: b.grade,
+              value: b.count,
+              tone: b.status === 'Reconciled' ? 'brand' : 'warning',
+            }))}
+          />
+          <div style={{ marginTop: 10 }}>
+            <SegmentedStrip
+              segments={[
+                { label: 'Reconciled eggs', value: reconciledEggs, color: '#2f7d4a' },
+                { label: 'Needs review', value: reviewEggs, color: '#e09f3e' },
+              ]}
+            />
+          </div>
+        </Card>
+      </div>
 
       <div className="content-grid content-grid--overview">
         <Card className="content-card">
@@ -123,7 +194,7 @@ export function OverviewPage() {
         <Card className="content-card task-card">
           <CardHeader
             header={<SectionHeading title="Today’s priorities" icon={<ClipboardTaskRegular />} />}
-            description={<Badge appearance="tint" color="warning">{openTasks.length} open · 2 due today</Badge>}
+            description={<Badge appearance="tint" color="warning">{openTasks.length} open</Badge>}
           />
           <div className="task-list">
             {openTasks.length === 0
@@ -153,17 +224,8 @@ export function OverviewPage() {
         </Card>
       </div>
 
-      <Card className="collection-note content-card">
-        <div className="collection-note__icon"><FoodEggRegular /></div>
-        <div>
-          <Title3>Next collection · House 1</Title3>
-          <Body1>Collection planning estimate is being prepared. Verify the count during your next round.</Body1>
-        </div>
-        <Badge appearance="tint" color="warning">Estimate · verify on site</Badge>
-      </Card>
-
       <div className="page-action-bar">
-        <Caption1>Updated locally · your farm records stay on this device.</Caption1>
+        <Caption1>Offline-ready · All farm records persisted on this device.</Caption1>
         <Button appearance="secondary" icon={<PeopleRegular />} onClick={addFlock}>{t(language, 'addFlock')}</Button>
         <Button appearance="primary" icon={<FoodEggRegular />} onClick={recordEgg}>{t(language, 'recordCollection')}</Button>
       </div>

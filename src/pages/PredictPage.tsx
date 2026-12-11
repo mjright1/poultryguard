@@ -25,6 +25,7 @@ import { useFarm } from '../state/FarmProvider';
 import { makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
 import { DataRegion, HeroPanel, PageTitle, SectionHeading, FormError } from '../components/PagePrimitives';
+import { TrendAreaChart } from '../components/VisualCharts';
 
 export function PredictPage() {
   const { state, dispatch } = useFarm();
@@ -120,6 +121,18 @@ export function PredictPage() {
       <div className="content-grid content-grid--overview">
         <Card className="content-card">
           <CardHeader header={<SectionHeading title="Flock-level planning view" icon={<FoodEggRegular />} />} description="Planning signal only; current records remain the source of truth." />
+          <TrendAreaChart
+            title="Synthetic 7-day egg trajectory"
+            points={[
+              { label: 'Mon', value: 172 },
+              { label: 'Tue', value: 176 },
+              { label: 'Wed', value: 180 },
+              { label: 'Thu', value: 178 },
+              { label: 'Fri', value: 181 },
+              { label: 'Sat', value: 183 },
+              { label: 'Sun', value: 178 },
+            ]}
+          />
           <div className="flock-estimate-list">
             {state.flocks.map((flock) => (
               <div className="flock-estimate-row" key={flock.id}>

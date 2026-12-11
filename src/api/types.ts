@@ -1,4 +1,5 @@
-export type Language = 'en' | 'lg' | 'rn';
+export type CountryCode = 'UG' | 'KE' | 'TZ' | 'RW';
+export type Language = 'en' | 'lg' | 'nyn' | 'ttj';
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type EggStatus = 'Reconciled' | 'Needs review';
 export type QueueStatus = 'Queued' | 'Synced' | 'Dismissed';
@@ -42,6 +43,9 @@ export interface Disclosure {
   record: string;
   partner: string;
   purpose: string;
+  dataCategories?: DataCategory[];
+  durationDays?: number;
+  expiresAt?: string;
   status: 'Active until revoked' | 'Purpose limited' | 'Evidence only' | 'Revoked';
   createdAt: string;
 }
@@ -63,6 +67,7 @@ export interface Partner {
 
 export interface SyncItem {
   id: string;
+  idempotencyKey?: string;
   record: string;
   detail: string;
   queuedAt: string;
@@ -72,6 +77,7 @@ export interface SyncItem {
 }
 
 export interface FarmSettings {
+  country?: CountryCode;
   language: Language;
   units: 'metric' | 'imperial';
   notifications: boolean;
@@ -223,6 +229,319 @@ export interface LocalUser {
   status: 'Active' | 'Invited';
 }
 
+export type VisionMode = 'flock_vision' | 'egg_vision';
+export type VisionProcessingStatus =
+  | 'awaiting_model'
+  | 'queued'
+  | 'processing'
+  | 'awaiting_review'
+  | 'reviewed'
+  | 'failed'
+  | 'service_offline';
+
+export interface VisionBoundingBox {
+  trackId: string;
+  label: string;
+  confidence: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  uncertain: boolean;
+  crossedLine?: boolean;
+}
+
+export interface VisionFramePreview {
+  frameIndex: number;
+  timestampSec: number;
+  boxes: VisionBoundingBox[];
+}
+
+export interface EggCollectionZone {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  countingLineY: number;
+}
+
+export interface VisionSession {
+  id: string;
+  mode: VisionMode;
+  farmId: string;
+  farmName: string;
+  houseId: string;
+  houseName: string;
+  flockId?: string;
+  createdAt: string;
+  videoSource: string;
+  sourceType: 'recorded_upload' | 'live_camera_prep';
+  modelVersion: string;
+  modelAvailable: boolean;
+  originalDetectedCount: number | null;
+  reviewedCount: number | null;
+  uncertainDetections: number;
+  reviewer: string | null;
+  reviewedAt: string | null;
+  processingStatus: VisionProcessingStatus;
+  statusMessage: string;
+  averageConfidence: number | null;
+  collectionZone?: EggCollectionZone;
+  sampleFrames?: VisionFramePreview[];
+  postedToEggLedger: boolean;
+  postedEggBatchId: string | null;
+  eggGrade?: EggBatch['grade'];
+}
+
+export type HerbalReviewStatus =
+  | 'submitted'
+  | 'awaiting_review'
+  | 'identification_assessed'
+  | 'evidence_reviewed'
+  | 'safety_review_completed'
+  | 'approved_for_educational_publication'
+  | 'restricted'
+  | 'withdrawn';
+
+export interface HerbalTeamProfile {
+  id: string;
+  userId: string;
+  name: string;
+  collective: string;
+  region: string;
+  specialty: string;
+  charterAccepted: boolean;
+  registeredAt: string;
+}
+
+export interface HerbalKnowledgeRecord {
+  id: string;
+  commonName: string;
+  scientificName: string;
+  localNames: Partial<Record<Language, string>>;
+  plantDescription: string;
+  plantPartsUsed: string[];
+  traditionalReportedUses: Partial<Record<Language, string>>;
+  availableResearch: Partial<Record<Language, string>>;
+  evidenceLimitations: Partial<Record<Language, string>>;
+  safetyInformation: Partial<Record<Language, string>>;
+  veterinaryGuidance: Partial<Record<Language, string>>;
+  references: string[];
+  contributorUserId: string;
+  contributorName: string;
+  assignedToUserId?: string;
+  reviewStatus: HerbalReviewStatus;
+  reviewNotes?: string;
+  keywords: string[];
+  updatedAt: string;
+}
+
+export interface HerbalResearchProject {
+  id: string;
+  title: string;
+  leadName: string;
+  collaborators: string[];
+  herbRecordId?: string;
+  summary: string;
+  evidenceAttachmentRef: string;
+  traditionalKnowledgeConsent: boolean;
+  confidentialityLevel: 'restricted' | 'consortium' | 'public_summary';
+  attributionPreference: string;
+  benefitSharingAgreement: string;
+  status: 'proposed' | 'active' | 'under_review' | 'approved_publication';
+  createdAt: string;
+}
+
+export interface HerbalFarmerQuestion {
+  id: string;
+  farmerName: string;
+  question: string;
+  herbRecordId?: string;
+  askedAt: string;
+  response?: string;
+  respondedBy?: string;
+  respondedAt?: string;
+}
+
+export type HerbalProductCategory =
+  | 'raw_botanical'
+  | 'processed_botanical'
+  | 'herbal_poultry_product'
+  | 'research_supported_product'
+  | 'approved_veterinary_herbal';
+
+export type HerbalRegulatoryStatus =
+  | 'Unverified'
+  | 'Safety & quality reviewed'
+  | 'Approved veterinary herbal';
+
+export interface HerbalProduct {
+  id: string;
+  name: string;
+  category: HerbalProductCategory;
+  source: string;
+  supplier: string;
+  supplierUserId: string;
+  batchCode: string;
+  processingMethod: string;
+  qualityEvidence: string;
+  regulatoryStatus: HerbalRegulatoryStatus;
+  approvedForListing: boolean;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  inquiries: number;
+}
+
+export interface HerbalNetworkState {
+  profiles: HerbalTeamProfile[];
+  records: HerbalKnowledgeRecord[];
+  researchProjects: HerbalResearchProject[];
+  farmerQuestions: HerbalFarmerQuestion[];
+  products: HerbalProduct[];
+}
+
+export type InstitutionCategory =
+  | 'government'
+  | 'bank'
+  | 'sacco'
+  | 'insurer'
+  | 'buyer'
+  | 'hatchery'
+  | 'feed_supplier'
+  | 'veterinary_provider'
+  | 'research_institution'
+  | 'laboratory'
+  | 'development_org'
+  | 'technology_provider';
+
+export type InstitutionVerificationStatus = 'pending' | 'verified' | 'suspended';
+export type InstitutionIntegrationStatus = 'Directory only' | 'Simulated integration' | 'Sandbox' | 'Production';
+
+export interface InstitutionalOrg {
+  id: string;
+  name: string;
+  category: InstitutionCategory;
+  serviceDescription: string;
+  contactEmail: string;
+  contactPhone: string;
+  serviceLocations: string[];
+  verificationStatus: InstitutionVerificationStatus;
+  integrationStatus: InstitutionIntegrationStatus;
+  independentDecisionNote?: string;
+  registeredByUserId?: string;
+  createdAt: string;
+}
+
+export type DataCategory =
+  | 'flock_summary'
+  | 'egg_production_ledger'
+  | 'house_environment_logs'
+  | 'health_and_vaccination'
+  | 'vision_session_counts'
+  | 'financial_summary';
+
+export interface DataAccessRequest {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  organizationCategory: InstitutionCategory;
+  purpose: string;
+  dataCategories: DataCategory[];
+  requestedDurationDays: number;
+  status: 'pending' | 'approved' | 'rejected';
+  requestedAt: string;
+  decidedAt?: string;
+  decidedBy?: string;
+}
+
+export interface DeveloperApp {
+  id: string;
+  ownerUserId: string;
+  ownerName: string;
+  appName: string;
+  description: string;
+  requestedScopes: string[];
+  approvedScopes: string[];
+  keyPrefix: string;
+  status: 'pending' | 'sandbox_active' | 'approved' | 'suspended' | 'revoked';
+  createdAt: string;
+}
+
+export interface DeveloperLogEntry {
+  id: string;
+  appId: string;
+  appName: string;
+  level: 'info' | 'error';
+  endpoint: string;
+  statusCode: number;
+  message: string;
+  occurredAt: string;
+}
+
+export interface ConnectState {
+  organizations: InstitutionalOrg[];
+  accessRequests: DataAccessRequest[];
+  developerApps: DeveloperApp[];
+  developerLogs: DeveloperLogEntry[];
+}
+
+export interface BiologicalCollateralCertificate {
+  id: string;
+  farmName: string;
+  farmerName: string;
+  totalBirds: number;
+  flockCount: number;
+  trustScore: number;
+  sha256Digest: string;
+  bcsMode: 'huawei-bcs-anchored' | 'local-sha256-fallback';
+  issuedAt: string;
+  status: 'Active' | 'Revoked';
+}
+
+export interface AgriCreditApplication {
+  id: string;
+  certificateId: string;
+  farmerName: string;
+  farmName: string;
+  institutionName: string;
+  requestedAmountUgx: number;
+  purpose: string;
+  trustScoreAtSubmission: number;
+  status: 'Pending independent assessment' | 'Approved' | 'Rejected';
+  decidedBy?: string;
+  decidedAt?: string;
+  createdAt: string;
+}
+
+export interface AgriCreditVoucher {
+  id: string;
+  applicationId: string;
+  issuerInstitution: string;
+  recipientFarmer: string;
+  allowedSupplierCategories: Array<'feed_input' | 'day_old_chicks'>;
+  totalAmountUgx: number;
+  remainingAmountUgx: number;
+  status: 'Active' | 'Redeemed' | 'Expired';
+  issuedAt: string;
+}
+
+export interface VoucherRedemption {
+  id: string;
+  voucherId: string;
+  supplierName: string;
+  itemTitle: string;
+  amountUgx: number;
+  redeemedAt: string;
+}
+
+export interface AgriCreditState {
+  certificates: BiologicalCollateralCertificate[];
+  applications: AgriCreditApplication[];
+  vouchers: AgriCreditVoucher[];
+  redemptions: VoucherRedemption[];
+}
+
 export interface FarmExtensionState {
   houses: HousingRecord[];
   alerts: FarmAlert[];
@@ -236,6 +555,10 @@ export interface FarmExtensionState {
   sensors: SensorDevice[];
   finance: FinanceEntry[];
   users: LocalUser[];
+  visionSessions?: VisionSession[];
+  herbalNetwork?: HerbalNetworkState;
+  connect?: ConnectState;
+  agriCredit?: AgriCreditState;
 }
 
 export interface FarmState {

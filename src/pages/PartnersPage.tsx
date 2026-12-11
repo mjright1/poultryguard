@@ -6,15 +6,24 @@ import {
   CardHeader,
   Caption1,
   Checkbox,
+  Dropdown,
   Field,
+  Input,
+  MessageBar,
+  MessageBarBody,
+  MessageBarTitle,
+  Option,
   Tab,
   TabList,
   Textarea,
   Title3,
 } from '@fluentui/react-components';
 import {
+  AddRegular,
   ArrowRightRegular,
   BuildingRegular,
+  CheckmarkRegular,
+  CodeRegular,
   ContactCardRegular,
   DocumentRegular,
   FoodRegular,
@@ -24,123 +33,262 @@ import {
 } from '@fluentui/react-icons';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import type {
+  InstitutionalOrg,
+  InstitutionCategory,
+  InstitutionIntegrationStatus,
+  PartnerRequest,
+  SyncItem,
+} from '../api/types';
+import { INSTITUTION_CATEGORY_LABELS, SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { usePreviewState } from '../hooks/usePreviewState';
 import { t } from '../i18n/translations';
+import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
-import { makeRecordId } from '../utils/records';
+import { makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
 import { DataRegion, HeroPanel, PageTitle, FormError, SectionHeading } from '../components/PagePrimitives';
-import type { Partner, PartnerRequest, SyncItem } from '../api/types';
 
-type PartnerFilter = 'all' | 'buyer' | 'services' | 'finance';
+type DirectoryFilter = 'all' | 'finance' | 'supply' | 'vet_lab' | 'public_research' | 'tech';
 
-function iconForPartner(category: string): ReactNode {
-  if (category === 'Supplier') return <FoodRegular />;
-  if (category === 'Vet' || category === 'Insurer') return <ShieldCheckmarkRegular />;
-  if (category === 'Buyer') return <BuildingRegular />;
-  if (category === 'Government') return <DocumentRegular />;
+function iconForCategory(category: InstitutionCategory): ReactNode {
+  if (category === 'feed_supplier' || category === 'hatchery') return <FoodRegular />;
+  if (category === 'veterinary_provider' || category === 'insurer' || category === 'laboratory') return <ShieldCheckmarkRegular />;
+  if (category === 'buyer') return <BuildingRegular />;
+  if (category === 'government') return <DocumentRegular />;
+  if (category === 'technology_provider') return <CodeRegular />;
   return <ContactCardRegular />;
 }
 
-function matchesFilter(partner: Partner, filter: PartnerFilter): boolean {
+function matchesFilter(org: InstitutionalOrg, filter: DirectoryFilter): boolean {
   if (filter === 'all') return true;
-  if (filter === 'buyer') return partner.category === 'Buyer';
-  if (filter === 'finance') return partner.category === 'SACCO' || partner.category === 'Insurer';
-  return partner.category === 'Vet' || partner.category === 'Supplier' || partner.category === 'Government';
+  if (filter === 'finance') return org.category === 'bank' || org.category === 'sacco' || org.category === 'insurer';
+  if (filter === 'supply') return org.category === 'buyer' || org.category === 'hatchery' || org.category === 'feed_supplier';
+  if (filter === 'vet_lab') return org.category === 'veterinary_provider' || org.category === 'laboratory';
+  if (filter === 'public_research') return org.category === 'government' || org.category === 'research_institution' || org.category === 'development_org';
+  return org.category === 'technology_provider';
 }
 
 export function PartnersPage() {
   const { state, dispatch } = useFarm();
+  const { actor, can } = useAuth();
   const language = state.settings.language;
   const navigate = useNavigate();
   const previewState = usePreviewState();
-  const [filter, setFilter] = useState<PartnerFilter>('all');
-  const [selectedPartner, setSelectedPartner] = useState<Partner | null>(null);
+
+  const connect = state.extension.connect ?? SEED_CONNECT_STATE;
+  const canApproveOrg = can('approve', 'partner_directory').allowed;
+  const canAccessDeveloper = can('view', 'developer_integrations').allowed;
+
+  const [filter, setFilter] = useState<DirectoryFilter>('all');
+  const [selectedOrg, setSelectedOrg] = useState<InstitutionalOrg | null>(null);
   const [requestText, setRequestText] = useState('');
   const [consent, setConsent] = useState(false);
+
+  // Institutional registration modal
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [orgName, setOrgName] = useState('');
+  const [orgCategory, setOrgCategory] = useState<InstitutionCategory>('sacco');
+  const [orgDesc, setOrgDesc] = useState('');
+  const [orgEmail, setOrgEmail] = useState('');
+  const [orgPhone, setOrgPhone] = useState('');
+  const [orgLocations, setOrgLocations] = useState('Kampala, Wakiso');
+
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState('');
-  const visiblePartners = useMemo(() => state.partners.filter((item) => matchesFilter(item, filter)), [state.partners, filter]);
 
-  const submitRequest = (event: FormEvent<HTMLFormElement>) => {
+  const visibleOrgs = useMemo(
+    () => connect.organizations.filter((item) => matchesFilter(item, filter)),
+    [connect.organizations, filter],
+  );
+
+  const submitConnectionRequest = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selectedPartner || !consent || !requestText.trim()) {
-      setError('Add a request purpose and explicitly authorize this simulated request.');
+    if (!selectedOrg || !consent || !requestText.trim()) {
+      setError('Add a request purpose and explicitly authorize this simulated connection request.');
       return;
     }
-    const requestId = makeRecordId('request');
     const request: PartnerRequest = {
-      id: requestId,
-      partner: selectedPartner.name,
+      id: makeRecordId('request'),
+      partner: selectedOrg.name,
       request: requestText.trim(),
       requestedAt: 'Today · just now',
       status: 'Simulated request created',
     };
-    const queueItem: SyncItem | null = state.settings.offlineMode ? {
-      id: makeRecordId('sync'),
-      record: `Partner request · ${selectedPartner.name}`,
-      detail: requestText.trim(),
-      queuedAt: new Intl.DateTimeFormat('en-UG', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()),
-      status: 'Queued',
-      conflict: null,
-      resolution: null,
-    } : null;
+    const queueItem: SyncItem | null = state.settings.offlineMode
+      ? {
+          id: makeRecordId('sync'),
+          record: `Partner request · ${selectedOrg.name}`,
+          detail: requestText.trim(),
+          queuedAt: new Intl.DateTimeFormat('en-UG', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()),
+          status: 'Queued',
+          conflict: null,
+          resolution: null,
+        }
+      : null;
     dispatch({ type: 'partner-request', request, queueItem });
-    setConfirmation(`Local request saved for ${selectedPartner.name}. No partner was contacted and no records were shared.`);
-    setSelectedPartner(null);
+    setConfirmation(`Simulated local connection request saved for ${selectedOrg.name}. No external institution was contacted and no records were shared.`);
+    setSelectedOrg(null);
     setRequestText('');
     setConsent(false);
     setError('');
   };
 
+  const registerInstitution = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!orgName.trim() || !orgDesc.trim() || !orgEmail.trim()) {
+      setError('Organization name, service description, and contact email are required.');
+      return;
+    }
+    const organization: InstitutionalOrg = {
+      id: makeRecordId('org'),
+      name: orgName.trim(),
+      category: orgCategory,
+      serviceDescription: orgDesc.trim(),
+      contactEmail: orgEmail.trim(),
+      contactPhone: orgPhone.trim() || 'Not specified',
+      serviceLocations: orgLocations.split(',').map((s) => s.trim()).filter(Boolean),
+      verificationStatus: 'pending',
+      integrationStatus: 'Directory only',
+      registeredByUserId: actor?.userId,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    dispatch({
+      type: 'register-organization',
+      organization,
+      audit: makeAudit('Institution registered', `${organization.name} (${organization.category}) -> pending verification`),
+    });
+    setRegisterOpen(false);
+    setOrgName('');
+    setOrgDesc('');
+    setOrgEmail('');
+    setOrgPhone('');
+    setError('');
+    setConfirmation(`${organization.name} registered in Pending verification status.`);
+  };
+
+  const verifyOrganization = (org: InstitutionalOrg, verificationStatus: 'verified' | 'suspended', integrationStatus: InstitutionIntegrationStatus) => {
+    dispatch({
+      type: 'update-organization-status',
+      organizationId: org.id,
+      verificationStatus,
+      integrationStatus,
+      audit: makeAudit('Institution status updated', `${org.name} -> ${verificationStatus} / ${integrationStatus}`),
+    });
+    setConfirmation(`${org.name} updated to ${verificationStatus} (${integrationStatus}).`);
+  };
+
   return (
     <div className="page-stack">
       <PageTitle
-        eyebrow="PARTNER CONNECTIONS"
+        eyebrow="STAGE 6 · FLOCKORA CONNECT"
         title={t(language, 'partners')}
-        description={t(language, 'partnersDescription')}
-        action={<Button appearance="secondary" icon={<ShieldCheckmarkRegular />} onClick={() => navigate('/traceability')}>{t(language, 'manageAccess')}</Button>}
+        description="Institutional directory, verification workflow, clearly labeled simulated integrations, and farmer-controlled data sharing."
+        action={
+          <div className="page-title__actions">
+            <Button appearance="secondary" icon={<AddRegular />} onClick={() => { setRegisterOpen(true); setError(''); }}>
+              Register Institution
+            </Button>
+            {canAccessDeveloper ? (
+              <Button appearance="secondary" icon={<CodeRegular />} onClick={() => navigate('/portal/developer')}>
+                Developer Workspace
+              </Button>
+            ) : null}
+            <Button appearance="primary" icon={<ShieldCheckmarkRegular />} onClick={() => navigate('/traceability')}>
+              {t(language, 'manageAccess')}
+            </Button>
+          </div>
+        }
       />
+
       <HeroPanel
-        eyebrow="YOU’RE IN CONTROL"
-        title="Good partnerships start with your permission."
-        description="Review each organization and prepare a purpose-limited connection request. No external party is contacted or granted data access."
+        eyebrow="INSTITUTIONAL CONNECTION LAYER · YOU’RE IN CONTROL"
+        title="Verified organizations, explicit consent, independent decisions."
+        description="Browse government agencies, banks, SACCOs, insurers, buyers, hatcheries, feed suppliers, vets, labs, research institutions, NGOs, and tech providers."
         primaryAction={<Button appearance="primary" icon={<PeopleRegular />} onClick={() => navigate('/traceability')}>{t(language, 'manageAccess')}</Button>}
-        secondaryAction={<Button appearance="secondary" icon={<ArrowRightRegular />} onClick={() => setFilter('all')}>Browse all partners</Button>}
+        secondaryAction={<Button appearance="secondary" icon={<ArrowRightRegular />} onClick={() => setRegisterOpen(true)}>Register Organization</Button>}
       />
-      <Card className="notice-card notice-card--warning">
+
+      <MessageBar intent="warning">
         <WarningRegular />
-        <Body1>Credentials shown as evidence are not certification. Finance, insurance, veterinary, and eligibility decisions remain independent.</Body1>
-      </Card>
+        <MessageBarBody>
+          <MessageBarTitle>Simulated Integrations &amp; Independent Financial Decisions</MessageBarTitle>
+          Organizations labeled <strong>Simulated integration</strong> or <strong>Directory only</strong> do not transmit live external data. Financial institutions and insurers independently assess applications — FLOCKORA never auto-approves loans or guarantees financing.
+        </MessageBarBody>
+      </MessageBar>
+
       {confirmation ? <div className="inline-success" role="status">{confirmation}</div> : null}
+
       <Card className="content-card">
-        <TabList selectedValue={filter} onTabSelect={(_, data) => {
-          if (data.value === 'all' || data.value === 'buyer' || data.value === 'services' || data.value === 'finance') setFilter(data.value);
-        }} className="page-tabs" aria-label="Partner directory filters">
-          <Tab value="all">All partners <Badge appearance="tint">{state.partners.length}</Badge></Tab>
-          <Tab value="buyer">Buyers</Tab>
-          <Tab value="services">Services</Tab>
-          <Tab value="finance">Finance &amp; cover</Tab>
+        <TabList
+          selectedValue={filter}
+          onTabSelect={(_, data) => setFilter(data.value as DirectoryFilter)}
+          className="page-tabs"
+          style={{ flexWrap: 'wrap' }}
+          aria-label="Institutional directory filters"
+        >
+          <Tab value="all">All institutions <Badge appearance="tint">{connect.organizations.length}</Badge></Tab>
+          <Tab value="finance">Banks, SACCOs &amp; Insurers</Tab>
+          <Tab value="supply">Buyers, Hatcheries &amp; Feed</Tab>
+          <Tab value="vet_lab">Vets &amp; Laboratories</Tab>
+          <Tab value="public_research">Gov, Research &amp; NGOs</Tab>
+          <Tab value="tech">Tech Providers</Tab>
         </TabList>
-        <CardHeader header={<SectionHeading title={t(language, 'partnerDirectory')} icon={<BuildingRegular />} />} description="Browse local organizations and the workflows they describe." />
-        <DataRegion state={previewState} title="Partner directory" onRetry={() => undefined} emptyAction={<Button appearance="primary" onClick={() => setFilter('all')}>Show all partners</Button>} emptyMessage="No partners in this view">
+
+        <CardHeader
+          header={<SectionHeading title={t(language, 'partnerDirectory')} icon={<BuildingRegular />} />}
+          description="Every organization displays verification status, integration mode, contact info, and service locations."
+        />
+
+        <DataRegion
+          state={previewState}
+          title="Institutional directory"
+          onRetry={() => undefined}
+          emptyAction={<Button appearance="primary" onClick={() => setFilter('all')}>Show all institutions</Button>}
+          emptyMessage="No institutions in this filter"
+        >
           <div className="partner-grid">
-            {visiblePartners.map((partner) => (
-              <Card className="partner-card" key={partner.id}>
+            {visibleOrgs.map((org) => (
+              <Card className="partner-card" key={org.id}>
                 <div className="partner-card__head">
-                  <span className="partner-icon">{iconForPartner(partner.category)}</span>
-                  <Badge appearance="tint" color={partner.category === 'SACCO' || partner.category === 'Government' ? 'warning' : 'success'}>{partner.category}</Badge>
+                  <span className="partner-icon">{iconForCategory(org.category)}</span>
+                  <Badge appearance="tint" color={org.verificationStatus === 'verified' ? 'success' : org.verificationStatus === 'pending' ? 'warning' : 'danger'}>
+                    {org.verificationStatus}
+                  </Badge>
                 </div>
-                <Title3>{partner.name}</Title3>
-                <Body1>{partner.focus}</Body1>
-                <Caption1>{partner.note}</Caption1>
-                <div className="partner-card__focus"><span>Workflow focus</span><strong>{partner.focus}</strong></div>
-                {partner.category === 'SACCO' || partner.category === 'Insurer'
-                  ? <Badge appearance="tint" color="warning">Independent decision</Badge>
-                  : partner.category === 'Government' ? <Badge appearance="tint" color="warning">Consent required</Badge> : <Badge appearance="tint" color="success">Available to review</Badge>}
+                <Title3>{org.name}</Title3>
+                <Caption1><strong>{INSTITUTION_CATEGORY_LABELS[org.category]}</strong> · {org.serviceLocations.join(', ')}</Caption1>
+                <Body1>{org.serviceDescription}</Body1>
+                <Caption1>Contact: {org.contactEmail} · {org.contactPhone}</Caption1>
+                <div className="row-title" style={{ marginTop: 4 }}>
+                  <Badge appearance="outline">{org.integrationStatus}</Badge>
+                  {org.independentDecisionNote ? <Badge appearance="tint" color="warning">Independent decision</Badge> : null}
+                </div>
+                {org.independentDecisionNote ? <Caption1>{org.independentDecisionNote}</Caption1> : null}
+
                 <div className="partner-card__actions">
-                  <Button appearance="primary" onClick={() => { setSelectedPartner(partner); setRequestText(partner.focus); setError(''); setConsent(false); }}>Review workflow</Button>
+                  <Button
+                    appearance="primary"
+                    onClick={() => {
+                      setSelectedOrg(org);
+                      setRequestText(org.serviceDescription);
+                      setError('');
+                      setConsent(false);
+                    }}
+                  >
+                    Prepare request
+                  </Button>
                   <Button appearance="subtle" onClick={() => navigate('/traceability')}>Data access</Button>
+                  {canApproveOrg && org.verificationStatus === 'pending' ? (
+                    <Button
+                      size="small"
+                      appearance="secondary"
+                      icon={<CheckmarkRegular />}
+                      onClick={() => verifyOrganization(org, 'verified', 'Simulated integration')}
+                    >
+                      Verify
+                    </Button>
+                  ) : null}
                 </div>
               </Card>
             ))}
@@ -148,45 +296,97 @@ export function PartnersPage() {
         </DataRegion>
       </Card>
 
-      <div className="content-grid content-grid--overview">
-        <Card className="notice-card notice-card--info">
-          <ShieldCheckmarkRegular />
-          <div><Title3>Your data, your decision</Title3><Body1>Purpose-limited access can be reviewed and revoked in Traceability.</Body1></div>
-          <Button appearance="secondary" onClick={() => navigate('/traceability')}>Review permissions</Button>
-        </Card>
-        <Card className="content-card">
-          <CardHeader header={<SectionHeading title="Recent partner activity" icon={<ContactCardRegular />} />} description="Purpose-limited connection requests prepared in this workspace." />
-          {state.partnerRequests.length === 0
-            ? <Body1>No new partner requests. You will review each request before anything is shared.</Body1>
-            : <div className="record-list">{state.partnerRequests.slice(0, 4).map((request) => <PartnerRequestRow key={request.id} request={request} />)}</div>}
-        </Card>
-      </div>
+      <Card className="content-card">
+        <CardHeader
+          header={<SectionHeading title="Recent simulated connection requests" icon={<ContactCardRegular />} />}
+          description="Requests saved locally for review before any external connection is made."
+        />
+        {state.partnerRequests.length === 0 ? (
+          <Body1>No new local connection requests. Use &ldquo;Prepare request&rdquo; on any institution above.</Body1>
+        ) : (
+          <div className="record-list">
+            {state.partnerRequests.slice(0, 5).map((request) => (
+              <div className="record-row record-row--compact" key={request.id}>
+                <div className="record-row__icon"><ContactCardRegular /></div>
+                <div className="record-row__main">
+                  <strong>{request.partner}</strong>
+                  <Caption1>{request.request}</Caption1>
+                  <Caption1>{request.requestedAt} · {request.status}</Caption1>
+                </div>
+                <Badge appearance="tint" color="informative">Simulated</Badge>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
-      <AppDialog open={selectedPartner !== null} title={`Review ${selectedPartner?.name ?? 'partner'} workflow`} description="This prepares a local connection request. It does not contact the organization or share farm records." onClose={() => { setSelectedPartner(null); setError(''); }} actions={null}>
-        {selectedPartner ? (
-          <form className="dialog-form" onSubmit={submitRequest}>
-            <div className="partner-dialog-summary"><span className="partner-icon">{iconForPartner(selectedPartner.category)}</span><div><strong>{selectedPartner.focus}</strong><Caption1>{selectedPartner.note}</Caption1></div></div>
-            {selectedPartner.category === 'SACCO' ? <Badge appearance="tint" color="warning">Credit decisions remain independent.</Badge> : null}
-            {selectedPartner.category === 'Insurer' ? <Badge appearance="tint" color="warning">Coverage and eligibility decisions remain independent.</Badge> : null}
-            <Field label="Request purpose" required validationState={requestText.trim() ? 'none' : 'warning'} validationMessage="Keep requests limited to the partner's stated focus.">
-              <Textarea value={requestText} onChange={(_, data) => setRequestText(data.value)} placeholder="Describe what you want to ask" />
+      <AppDialog
+        open={selectedOrg !== null}
+        title={`Prepare simulated request · ${selectedOrg?.name ?? ''}`}
+        description="Prepares a local purpose-limited request. No external partner is contacted unless an authorized live integration exists."
+        onClose={() => { setSelectedOrg(null); setError(''); }}
+        actions={null}
+      >
+        {selectedOrg ? (
+          <form className="dialog-form" onSubmit={submitConnectionRequest}>
+            <Caption1>Integration status: <strong>{selectedOrg.integrationStatus}</strong> · Category: {INSTITUTION_CATEGORY_LABELS[selectedOrg.category]}</Caption1>
+            {selectedOrg.independentDecisionNote ? (
+              <Badge appearance="tint" color="warning">{selectedOrg.independentDecisionNote}</Badge>
+            ) : null}
+            <Field label="Request purpose" required>
+              <Textarea value={requestText} onChange={(_, d) => setRequestText(d.value)} />
             </Field>
-            <Checkbox checked={consent} onChange={(_, data) => setConsent(data.checked === true)} label={selectedPartner.category === 'Government' ? 'I explicitly consent to preparing a producer-record service request. No records are shared.' : 'I authorize preparing this local connection request. No farm records are shared.'} />
+            <Checkbox
+              checked={consent}
+              onChange={(_, d) => setConsent(d.checked === true)}
+              label="I authorize preparing this local simulated request. Farm records are shared only via approved consents in Traceability."
+            />
             {error ? <FormError>{error}</FormError> : null}
-            <div className="dialog-actions"><Button appearance="secondary" type="button" onClick={() => setSelectedPartner(null)}>Cancel</Button><Button appearance="primary" type="submit">Save connection request</Button></div>
+            <div className="dialog-actions">
+              <Button appearance="secondary" type="button" onClick={() => setSelectedOrg(null)}>Cancel</Button>
+              <Button appearance="primary" type="submit">Save simulated request</Button>
+            </div>
           </form>
         ) : null}
       </AppDialog>
-    </div>
-  );
-}
 
-function PartnerRequestRow({ request }: { request: PartnerRequest }) {
-  return (
-    <div className="record-row record-row--compact">
-      <div className="record-row__icon"><ContactCardRegular /></div>
-      <div className="record-row__main"><strong>{request.partner}</strong><Caption1>{request.request}</Caption1><Caption1>{request.requestedAt} · {request.status}</Caption1></div>
-      <Badge appearance="tint" color="informative">Local only</Badge>
+      <AppDialog
+        open={registerOpen}
+        title="Register Institutional Organization"
+        description="Submitted organizations enter Pending verification status until reviewed by a Platform Administrator."
+        onClose={() => { setRegisterOpen(false); setError(''); }}
+        actions={null}
+      >
+        <form className="dialog-form" onSubmit={registerInstitution}>
+          <Field label="Organization name" required><Input value={orgName} onChange={(_, d) => setOrgName(d.value)} /></Field>
+          <Field label="Category" required>
+            <Dropdown
+              value={INSTITUTION_CATEGORY_LABELS[orgCategory]}
+              selectedOptions={[orgCategory]}
+              onOptionSelect={(_, d) => {
+                if (d.optionValue) setOrgCategory(d.optionValue as InstitutionCategory);
+              }}
+            >
+              {(Object.keys(INSTITUTION_CATEGORY_LABELS) as InstitutionCategory[]).map((cat) => (
+                <Option key={cat} value={cat} text={INSTITUTION_CATEGORY_LABELS[cat]}>
+                  {INSTITUTION_CATEGORY_LABELS[cat]}
+                </Option>
+              ))}
+            </Dropdown>
+          </Field>
+          <Field label="Service description" required><Textarea value={orgDesc} onChange={(_, d) => setOrgDesc(d.value)} /></Field>
+          <div className="filters-row">
+            <Field label="Contact email" required><Input type="email" value={orgEmail} onChange={(_, d) => setOrgEmail(d.value)} /></Field>
+            <Field label="Contact phone"><Input value={orgPhone} onChange={(_, d) => setOrgPhone(d.value)} /></Field>
+          </div>
+          <Field label="Service locations (comma-separated)"><Input value={orgLocations} onChange={(_, d) => setOrgLocations(d.value)} /></Field>
+          {error ? <FormError>{error}</FormError> : null}
+          <div className="dialog-actions">
+            <Button appearance="secondary" type="button" onClick={() => setRegisterOpen(false)}>Cancel</Button>
+            <Button appearance="primary" type="submit">Submit for Verification</Button>
+          </div>
+        </form>
+      </AppDialog>
     </div>
   );
 }

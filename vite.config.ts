@@ -17,9 +17,9 @@ export default defineConfig(({ mode }) => {
         includeAssets: ['poultryguard-icon.svg', 'poultryguard-icon-192.png', 'poultryguard-icon-512.png'],
         manifest: {
           id: './',
-          name: 'PoultryGuard Farm Operations',
-          short_name: 'PoultryGuard',
-          description: 'An offline-capable poultry farm operations workspace with fictional sample records.',
+          name: 'FLOCKORA · The Intelligent Poultry Ecosystem',
+          short_name: 'FLOCKORA',
+          description: 'The Intelligent Poultry Ecosystem — Connect • Innovate • Thrive.',
           start_url: './',
           scope: './',
           display: 'standalone',
@@ -42,14 +42,33 @@ export default defineConfig(({ mode }) => {
         workbox: {
           globPatterns: ['**/*.{css,html,js,png,svg,webmanifest,woff2}'],
           navigateFallback: 'index.html',
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
         },
       }),
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/@fluentui/react-icons')) return 'fluent-icons';
+            if (id.includes('node_modules/@fluentui')) return 'fluent-ui';
+            if (id.includes('node_modules/react-router')) return 'router';
+            if (id.includes('node_modules/motion')) return 'motion';
+            return undefined;
+          },
+        },
+      },
+    },
     server: { host: true, allowedHosts: true, strictPort: false },
     test: {
       environment: 'jsdom',
       setupFiles: './src/test/setup.ts',
       globals: true,
+      include: ['src/**/*.test.{ts,tsx}'],
+      testTimeout: 30000,
+      maxWorkers: 2,
     },
   };
 });

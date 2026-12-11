@@ -31,6 +31,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import type { SyncItem } from '../api/types';
 import { usePreviewState } from '../hooks/usePreviewState';
 import { t } from '../i18n/translations';
+import { pushQueueToBackend } from '../offline/syncEngine';
 import { useFarm } from '../state/FarmProvider';
 import { makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
@@ -79,17 +80,26 @@ export function SyncPage() {
     setMessage(`${item.record} saved locally and queued for synchronization.`);
   };
 
-  const syncNow = () => {
+  const syncNow = async () => {
     if (state.settings.offlineMode) {
-      setMessage('You are offline. Queued records remain saved on this device until you turn offline mode off.');
+      setMessage('You are offline. Queued records remain saved on this device (IndexedDB + localStorage) until offline mode is turned off.');
       return;
     }
-    if (queued.filter((item) => !item.conflict).length === 0) {
+    const ready = queued.filter((item) => !item.conflict);
+    if (ready.length === 0) {
       setMessage(conflicted.length > 0 ? 'Resolve the duplicate-lot conflict before syncing.' : 'No queued records are ready to sync.');
       return;
     }
-    dispatch({ type: 'sync-queue', audit: makeAudit('Local queue synchronized', `${queued.filter((item) => !item.conflict).length} records marked synced in this demo`) });
-    setMessage('Ready records marked synced locally. This demo does not contact a server.');
+    const outcome = await pushQueueToBackend(ready);
+    if (!outcome.confirmedByServer) {
+      setMessage(outcome.message);
+      return;
+    }
+    dispatch({
+      type: 'sync-queue',
+      audit: makeAudit('Server synchronization confirmed', `${outcome.appliedIds.length} applied, ${outcome.duplicateIds.length} deduplicated`),
+    });
+    setMessage(outcome.message);
   };
 
   const resolveConflict = (choice: 'keep-local' | 'keep-existing' | 'merge') => {
@@ -117,7 +127,7 @@ export function SyncPage() {
         eyebrow="DEVICE SYNC STATUS"
         title={state.settings.offlineMode ? 'You’re working offline.' : 'Your local queue is ready.'}
         description={state.settings.offlineMode ? 'New updates stay on this device until offline mode is turned off.' : 'Review pending records and sync only after resolving conflicts.'}
-        primaryAction={<Button appearance="primary" icon={<ArrowSyncRegular />} disabled={state.settings.offlineMode} onClick={syncNow}>{t(language, 'syncNow')}</Button>}
+        primaryAction={<Button appearance="primary" icon={<ArrowSyncRegular />} disabled={state.settings.offlineMode} onClick={() => void syncNow()}>{t(language, 'syncNow')}</Button>}
         secondaryAction={<Button appearance="secondary" icon={<WarningRegular />} disabled={!conflicted.length} onClick={() => setConflict(conflicted[0] ?? null)}>{t(language, 'resolveConflict')}</Button>}
       />
       <div className="offline-toggle-card">
@@ -183,7 +193,7 @@ export function SyncPage() {
       <div className="page-action-bar">
         <Caption1>{queued.length} records queued · locally saved · no network synchronization is performed.</Caption1>
         <Button appearance="secondary" onClick={() => setActiveTab('queue')}>Review queue</Button>
-        <Button appearance="primary" icon={<ArrowSyncRegular />} onClick={syncNow} disabled={state.settings.offlineMode}>{t(language, 'syncNow')}</Button>
+        <Button appearance="primary" icon={<ArrowSyncRegular />} onClick={() => void syncNow()} disabled={state.settings.offlineMode}>{t(language, 'syncNow')}</Button>
       </div>
       <AppDialog open={conflict !== null} title="Resolve duplicate-lot conflict" description={conflict ? `${conflict.record} is flagged because a duplicate lot may already exist. Review the local entry before sync.` : undefined} onClose={() => setConflict(null)} actions={null}>
         {conflict ? (

@@ -27,7 +27,11 @@ import type {
   SensorDevice,
 } from '../api/types';
 import { makeAudit, makeRecordId } from '../utils/records';
+import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
+import { SEED_AGRI_CREDIT, calculateTrustScore, mintBiologicalCollateralCertificate } from '../finance/agriCredit';
+import { getHuaweiServiceStatuses } from '../cloud/huaweiAdapters';
 import { PageTitle } from '../components/PagePrimitives';
+import { BarChartVisual, ClimateBar, RadialGauge, TrendAreaChart } from '../components/VisualCharts';
 import { useFarm } from '../state/FarmProvider';
 
 function useExtension() {
@@ -125,6 +129,21 @@ export function HousesPage() {
         <Metric label="Assigned birds" value={String(birds)} note="Based on locally stored flock assignments" />
         <Metric label="Maintenance follow-up" value={String(extension.houses.filter((house) => house.maintenanceStatus === 'Needs attention').length)} />
       </div>
+      <Panel title="Visual Coop Climate & Occupancy">
+        <div className="climate-cards-grid">
+          {extension.houses.map((house) => {
+            const flockBirds = state.flocks.find((f) => f.id === house.flockId)?.birds ?? 0;
+            return (
+              <Card key={house.id} className="content-card">
+                <div className="row-title"><strong>{house.name}</strong><Badge color={house.maintenanceStatus === 'Needs attention' ? 'warning' : 'success'}>{house.maintenanceStatus}</Badge></div>
+                <ClimateBar label="Occupancy" value={flockBirds} max={Math.max(house.capacity, 1)} unit={` / ${house.capacity}`} warnAbove={house.capacity * 0.95} />
+                <ClimateBar label="Temperature" value={house.temperature} max={40} unit="°C" warnAbove={28} />
+                <ClimateBar label="Humidity" value={house.humidity} max={100} unit="% RH" warnAbove={70} />
+              </Card>
+            );
+          })}
+        </div>
+      </Panel>
       <Panel title="Housing inventory">
         <div className="expanded-table-wrap">
           <table className="expanded-table">
@@ -252,6 +271,11 @@ export function WeatherPage() {
         <Metric label="Local reviews" value={String(extension.weatherReviews)} />
       </div>
       <Panel title="Short forecast · synthetic">
+        <TrendAreaChart
+          title="Synthetic temperature outlook"
+          unit="°C"
+          points={extension.weather.map((w) => ({ label: w.day, value: w.temperature }))}
+        />
         <div className="weather-grid">{extension.weather.map((reading) => <Card className="weather-day" key={reading.id}><CloudRegular /><strong>{reading.day}</strong><span className="weather-temperature">{reading.temperature}°C</span><span>{reading.rainfall} mm rain</span><span>{reading.humidity}% humidity</span><span>{reading.wind} km/h wind</span></Card>)}</div>
         <Button appearance="primary" icon={<ArrowClockwiseRegular />} onClick={refreshScenario}>Refresh local scenario</Button>
       </Panel>
@@ -340,14 +364,116 @@ export function AnalyticsPage() {
   );
 }
 
+const MARKET_INPUT_LISTINGS = [
+  { id: 'input-feed-1', supplier: 'AgriFeed Uganda', category: 'feed_input' as const, title: 'Layer Concentrate Mash (50 kg)', unitPrice: 128000 },
+  { id: 'input-feed-2', supplier: 'AgriFeed Uganda', category: 'feed_input' as const, title: 'Kuroiler Starter Crumbles (50 kg)', unitPrice: 142000 },
+  { id: 'input-chick-1', supplier: 'Victoria Hatcheries Ltd', category: 'day_old_chicks' as const, title: 'Vaccinated Day-Old Kuroiler Chicks (Box of 50)', unitPrice: 175000 },
+];
+
 export function MarketPage() {
+  const { state, dispatch } = useFarm();
   const { extension, update } = useExtension();
+  const [selectedVoucherId, setSelectedVoucherId] = useState('');
+  const [voucherMsg, setVoucherMsg] = useState('');
   const inquire = (id: string) => update((current) => ({ ...current, buyers: current.buyers.map((buyer) => buyer.id === id ? { ...buyer, inquiries: buyer.inquiries + 1 } : buyer) }), 'Buyer inquiry simulated', id);
+  const herbalProducts = (extension.herbalNetwork ?? SEED_HERBAL_NETWORK).products.filter((p) => p.approvedForListing);
+  const credit = extension.agriCredit ?? SEED_AGRI_CREDIT;
+  const activeVouchers = credit.vouchers.filter((v) => v.status === 'Active' && v.remainingAmountUgx > 0);
+  const chosenVoucher = activeVouchers.find((v) => v.id === selectedVoucherId) ?? activeVouchers[0];
+
+  const redeemVoucher = (listing: (typeof MARKET_INPUT_LISTINGS)[number]) => {
+    if (!chosenVoucher) {
+      setVoucherMsg('No active Agri-Credit Voucher available. Apply with a Biological Collateral Certificate in Finance first.');
+      return;
+    }
+    if (chosenVoucher.remainingAmountUgx < listing.unitPrice) {
+      setVoucherMsg(`Voucher balance (UGX ${chosenVoucher.remainingAmountUgx.toLocaleString()}) is below UGX ${listing.unitPrice.toLocaleString()}.`);
+      return;
+    }
+    dispatch({
+      type: 'redeem-agri-voucher',
+      voucherId: chosenVoucher.id,
+      redemption: {
+        id: makeRecordId('red'),
+        voucherId: chosenVoucher.id,
+        supplierName: listing.supplier,
+        itemTitle: listing.title,
+        amountUgx: listing.unitPrice,
+        redeemedAt: new Date().toLocaleString(),
+      },
+      audit: makeAudit('Closed-loop Agri-Credit voucher redeemed', `${chosenVoucher.id} · ${listing.title} · UGX ${listing.unitPrice.toLocaleString()}`),
+    });
+    setVoucherMsg(`Redeemed UGX ${listing.unitPrice.toLocaleString()} from ${chosenVoucher.id} with ${listing.supplier} (closed-loop input fulfillment).`);
+  };
+
+  const inquireHerbal = (id: string) => update((current) => {
+    const net = current.herbalNetwork ?? SEED_HERBAL_NETWORK;
+    return {
+      ...current,
+      herbalNetwork: {
+        ...net,
+        products: net.products.map((p) => (p.id === id ? { ...p, inquiries: p.inquiries + 1 } : p)),
+      },
+    };
+  }, 'Herbal product inquiry simulated', id);
+
   return (
-    <PageFrame eyebrow="Farm services" title="Poultry market & buyers" description="Review synthetic buyer listings and record a simulated inquiry locally.">
-      <Notice>Prices are indicative sample listings only. They are not live offers, guarantees, or a promise of buyer availability.</Notice>
+    <PageFrame eyebrow="Farm services" title="Poultry market, buyers & closed-loop Agri-Credit inputs" description="Review buyer listings, approved herbal products, and redeem closed-loop Agri-Credit vouchers with verified input suppliers.">
+      <Notice>Prices are indicative sample listings only. Closed-loop Agri-Credit vouchers can only be redeemed for verified farm inputs (feed, vaccines, chicks) and never converted to cash.</Notice>
       <div className="buyer-grid">{extension.buyers.map((buyer) => <Card className="buyer-card" key={buyer.id}><div className="row-title"><strong>{buyer.name}</strong><Badge appearance="tint">{buyer.region}</Badge></div><p>{buyer.demand}</p><div className="buyer-price">UGX {buyer.indicativePrice.toLocaleString()} <small>/ {buyer.unit}</small></div><Text>{buyer.product}</Text><Button appearance="primary" onClick={() => inquire(buyer.id)}>Simulate inquiry{buyer.inquiries ? ` · ${buyer.inquiries}` : ''}</Button></Card>)}</div>
-      <Text className="muted-copy">Inquiry actions only update a local interaction counter; no message is sent and no buyer connection is made.</Text>
+      <Panel title="Feed, Vaccine & Hatchery Inputs (Closed-Loop Agri-Credit Redemption)">
+        {voucherMsg ? <div className="inline-success" role="status">{voucherMsg}</div> : null}
+        {activeVouchers.length > 0 ? (
+          <div className="expanded-form" style={{ marginBottom: 10 }}>
+            <label>Active Agri-Credit Voucher
+              <Select value={chosenVoucher?.id ?? ''} onChange={(_, d) => setSelectedVoucherId(d.value)}>
+                {activeVouchers.map((v) => <option key={v.id} value={v.id}>{v.id} · Remaining UGX {v.remainingAmountUgx.toLocaleString()} ({v.issuerInstitution})</option>)}
+              </Select>
+            </label>
+          </div>
+        ) : <EmptyNote>No active Digital Agri-Credit Vouchers yet (issued upon Financial Institution approval in Finance / Financial Portal).</EmptyNote>}
+        <div className="buyer-grid">
+          {MARKET_INPUT_LISTINGS.map((item) => (
+            <Card className="buyer-card" key={item.id}>
+              <div className="row-title"><strong>{item.title}</strong><Badge appearance="tint">{item.supplier}</Badge></div>
+              <div className="buyer-price">UGX {item.unitPrice.toLocaleString()}</div>
+              <Button appearance="primary" disabled={!chosenVoucher || chosenVoucher.remainingAmountUgx < item.unitPrice} onClick={() => redeemVoucher(item)}>
+                Redeem with Agri-Credit Voucher
+              </Button>
+            </Card>
+          ))}
+        </div>
+        {credit.redemptions.length > 0 ? (
+          <div className="expanded-list" style={{ marginTop: 10 }}>
+            {credit.redemptions.map((r) => (
+              <div className="expanded-list-item" key={r.id}>
+                <strong>{r.itemTitle} · {r.supplierName}</strong>
+                <span>Voucher {r.voucherId} · UGX {r.amountUgx.toLocaleString()} · {r.redeemedAt}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </Panel>
+      <Panel title="Approved Herbal Marketplace Products">
+        {herbalProducts.length === 0 ? (
+          <EmptyNote>No approved herbal products are currently listed.</EmptyNote>
+        ) : (
+          <div className="buyer-grid">
+            {herbalProducts.map((prod) => (
+              <Card className="buyer-card" key={prod.id}>
+                <div className="row-title"><strong>{prod.name}</strong><Badge appearance="tint" color="success">{prod.regulatoryStatus}</Badge></div>
+                <Text>Supplier: {prod.supplier} · Batch: {prod.batchCode}</Text>
+                <Text>Source: {prod.source} · {prod.processingMethod}</Text>
+                <div className="buyer-price">UGX {prod.unitPrice.toLocaleString()} <small>/ {prod.unit}</small></div>
+                <Button appearance="secondary" onClick={() => inquireHerbal(prod.id)}>
+                  Record local product inquiry{prod.inquiries ? ` · ${prod.inquiries}` : ''}
+                </Button>
+              </Card>
+            ))}
+          </div>
+        )}
+      </Panel>
+      <Text className="muted-copy">Only reviewed and approved herbal products appear here. Buyer inquiries update a local counter for {state.settings.farmName}; credit approvals remain independent.</Text>
     </PageFrame>
   );
 }
@@ -409,11 +535,16 @@ const deviceCapabilities = {
 type DeviceType = keyof typeof deviceCapabilities;
 
 export function SensorsPage() {
+  const { state, dispatch } = useFarm();
   const { extension, update } = useExtension();
   const [deviceName, setDeviceName] = useState('');
   const [deviceType, setDeviceType] = useState<DeviceType>('Computer vision camera');
   const [deviceArea, setDeviceArea] = useState('House 1');
   const [connection, setConnection] = useState<DeviceConnection>('Edge gateway');
+  const [manualOverride, setManualOverride] = useState(false);
+  const [fanTargetC, setFanTargetC] = useState('26');
+  const iotdaStatus = getHuaweiServiceStatuses().find((s) => s.id === 'iotda');
+
   const addDevice = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = deviceName.trim();
@@ -436,9 +567,33 @@ export function SensorsPage() {
     setDeviceName('');
   };
   const changeDevice = (device: SensorDevice, patch: Partial<SensorDevice>, action: string) => update((current) => ({ ...current, sensors: current.sensors.map((item) => item.id === device.id ? { ...item, ...patch } : item) }), action, device.name);
+  const toggleOverride = () => {
+    const next = !manualOverride;
+    setManualOverride(next);
+    dispatch({
+      type: 'add-audit',
+      audit: makeAudit(
+        next ? 'Ventilation manual override engaged' : 'Ventilation returned to safe limits',
+        `House 2 target ${fanTargetC}°C (safe range 18–30°C)`,
+      ),
+    });
+  };
   return (
-    <PageFrame eyebrow="Farm services" title="Hardware & sensors" description="Plan cameras, egg counters, and farm sensors by capability, location, and connection type.">
-      <Notice><DeviceEqRegular /> Registry entries are stored on this device. Planned hardware has no live telemetry until an edge gateway and backend are connected.</Notice>
+    <PageFrame eyebrow="Farm services · Huawei Cloud IoTDA" title="Hardware, Coop Biosecurity & IoT Sensors" description="Monitor coop sensors, plan cameras/counters, and manage safe operating limits with manual override logs.">
+      <Notice><DeviceEqRegular /> {iotdaStatus?.name}: <strong>{iotdaStatus?.modeLabel}</strong> ({iotdaStatus?.endpointHint}). Planned hardware has no live telemetry until an edge gateway and IoTDA broker are connected.</Notice>
+      <Panel title="Safe Coop Equipment Guardrails & Manual Override">
+        <div className="expanded-form">
+          <label>Safe Max Temperature Limit (°C, 18–32)<Input type="number" min={18} max={32} value={fanTargetC} onChange={(_, d) => setFanTargetC(d.value)} /></label>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
+            <Button appearance={manualOverride ? 'primary' : 'secondary'} onClick={toggleOverride}>
+              {manualOverride ? 'Manual Override Active (Click to Release)' : 'Engage Manual Override'}
+            </Button>
+          </div>
+        </div>
+        <Text className="muted-copy" style={{ marginTop: 8 }}>
+          Safe operating bounds enforced (18°C–32°C); manual overrides and fault notes are logged in audit history ({state.audit.slice(0, 1)[0]?.action ?? 'No recent override'}).
+        </Text>
+      </Panel>
       <Panel title="Register hardware">
         <form className="expanded-form" onSubmit={addDevice}>
           <label>Device name<Input required maxLength={70} value={deviceName} onChange={(_, data) => setDeviceName(data.value)} placeholder="e.g. House 2 flock camera" /></label>
@@ -452,20 +607,68 @@ export function SensorsPage() {
       <Panel title="Device registry">
         <div className="expanded-table-wrap"><table className="expanded-table"><thead><tr><th>Device</th><th>Area / type</th><th>Capabilities</th><th>Connection</th><th>Status & reading</th><th>Integration</th><th>Calibration</th><th>Maintenance</th><th>Actions</th></tr></thead><tbody>{extension.sensors.map((device) => <tr key={device.id}><td><strong>{device.name}</strong><small>{device.id}</small></td><td>{device.house}<small>{device.type}</small></td><td>{device.capabilities?.join(', ') ?? 'Not specified'}</td><td>{device.connection ?? 'Not specified'}</td><td><Badge color={device.status === 'Online' ? 'success' : device.status === 'Offline' ? 'subtle' : 'warning'}>{device.status}</Badge><small>{device.lastReading}</small></td><td><Badge appearance="outline">{device.integrationStatus ?? 'Local simulation'}</Badge></td><td>{device.calibratedAt}</td><td>{device.maintenance ? <Badge color="warning">Scheduled</Badge> : <Badge color="success">Not scheduled</Badge>}</td><td className="row-actions"><Button size="small" appearance="secondary" onClick={() => changeDevice(device, { calibratedAt: 'Today' }, 'Sensor calibration noted')}><WrenchScrewdriverRegular /> Calibrate</Button><Button size="small" appearance="subtle" onClick={() => changeDevice(device, { maintenance: !device.maintenance }, 'Sensor maintenance updated')}>{device.maintenance ? 'Clear maintenance' : 'Schedule maintenance'}</Button></td></tr>)}</tbody></table></div>
       </Panel>
-      <Notice tone="warning"><CameraRegular /> Camera streams, computer-vision inference, and egg-count events need an on-farm edge service; this browser registry does not access cameras or serial devices.</Notice>
-      <Text className="muted-copy"><FoodEggRegular /> Calibration and maintenance actions create local notes only; no equipment is contacted.</Text>
+      <Notice tone="warning"><CameraRegular /> Camera streams, computer-vision inference, and ammonia/climate events require an on-farm edge gateway or Huawei Cloud IoTDA device connection.</Notice>
+      <Text className="muted-copy"><FoodEggRegular /> Calibration and maintenance actions create local notes only; no physical equipment is actuated from this demo browser.</Text>
     </PageFrame>
   );
 }
 
 export function FinancePage() {
+  const { state, dispatch } = useFarm();
   const { extension, update } = useExtension();
   const [entryType, setEntryType] = useState<'Income' | 'Expense'>('Expense');
   const [category, setCategory] = useState('');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  const [creditInstitution, setCreditInstitution] = useState('Green Acre SACCO');
+  const [creditAmount, setCreditAmount] = useState('500000');
+  const [creditPurpose, setCreditPurpose] = useState('Starter feed and day-old chick batch input credit');
+  const [creditMsg, setCreditMsg] = useState('');
+
   const income = extension.finance.filter((entry) => entry.type === 'Income').reduce((sum, entry) => sum + entry.amount, 0);
   const expenses = extension.finance.filter((entry) => entry.type === 'Expense').reduce((sum, entry) => sum + entry.amount, 0);
+  const trust = calculateTrustScore(state);
+  const credit = extension.agriCredit ?? SEED_AGRI_CREDIT;
+  const latestCert = credit.certificates[0];
+
+  const mintCertificate = async () => {
+    const certificate = await mintBiologicalCollateralCertificate(state);
+    dispatch({
+      type: 'mint-collateral-certificate',
+      certificate,
+      audit: makeAudit('Biological Collateral Certificate minted', `${certificate.id} · Trust Score ${certificate.trustScore}/100 · ${certificate.bcsMode}`),
+    });
+    setCreditMsg(`Certificate ${certificate.id} minted (${certificate.bcsMode}) with SHA-256 digest.`);
+  };
+
+  const submitCreditApplication = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!latestCert) {
+      setCreditMsg('Mint a Biological Collateral Certificate first.');
+      return;
+    }
+    const requested = Number(creditAmount);
+    if (!Number.isFinite(requested) || requested <= 0) return;
+    const appId = makeRecordId('AGRI-APP').toUpperCase();
+    dispatch({
+      type: 'submit-agri-credit-application',
+      application: {
+        id: appId,
+        certificateId: latestCert.id,
+        farmerName: state.settings.profileName,
+        farmName: state.settings.farmName,
+        institutionName: creditInstitution,
+        requestedAmountUgx: requested,
+        purpose: creditPurpose.trim(),
+        trustScoreAtSubmission: trust.score,
+        status: 'Pending independent assessment',
+        createdAt: new Date().toLocaleDateString(),
+      },
+      audit: makeAudit('Agri-Credit application submitted', `${appId} · ${creditInstitution} · UGX ${requested.toLocaleString()}`),
+    });
+    setCreditMsg(`Application ${appId} submitted to ${creditInstitution}. Credit approval remains strictly independent.`);
+  };
+
   const addEntry = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const value = Number(amount);
@@ -475,12 +678,76 @@ export function FinancePage() {
     setCategory(''); setAmount(''); setNote('');
   };
   return (
-    <PageFrame eyebrow="Farm services" title="Farm finance" description="Keep an on-device synthetic ledger and review basic cash-flow estimates.">
-      <Notice tone="warning"><WalletRegular /> Finance records and estimates are illustrative only—not financial advice, a credit score, an offer, or a lending recommendation. Lenders and providers make independent decisions; no outcome is guaranteed.</Notice>
-      <div className="metric-grid"><Metric label="Recorded income" value={`UGX ${income.toLocaleString()}`} /><Metric label="Recorded expenses" value={`UGX ${expenses.toLocaleString()}`} /><Metric label="Net of listed entries" value={`UGX ${(income - expenses).toLocaleString()}`} /><Metric label="Ledger records" value={String(extension.finance.length)} note="Only entries stored on this device" /></div>
+    <PageFrame eyebrow="Farm services · FLOCKORA Agri-Credit" title="Farm finance & Biological Collateral" description="Track farm ledger, compute your transparent FLOCKORA Trust Score, mint SHA-256 / BCS collateral certificates, and request closed-loop input credit.">
+      <Notice tone="warning"><WalletRegular /> Trust Scores and Biological Collateral Certificates summarize local/consented farm records. Financial institutions independently assess every application; FLOCKORA never auto-approves loans or guarantees financing.</Notice>
+      <div className="metric-grid">
+        <Metric label="FLOCKORA Trust Score" value={`${trust.score} / 100`} note="Derived from flocks, eggs, housing & captures" />
+        <Metric label="Recorded income" value={`UGX ${income.toLocaleString()}`} />
+        <Metric label="Recorded expenses" value={`UGX ${expenses.toLocaleString()}`} />
+        <Metric label="Active Credit Vouchers" value={String(credit.vouchers.filter((v) => v.status === 'Active').length)} note="Closed-loop input vouchers only" />
+      </div>
+
+      <Panel title="Biological Collateral & Trust Score Breakdown (Huawei Cloud BCS / SHA-256 Fallback)">
+        {creditMsg ? <div className="inline-success" role="status">{creditMsg}</div> : null}
+        <div className="content-grid content-grid--two" style={{ alignItems: 'center', marginBottom: 10 }}>
+          <RadialGauge value={trust.score} label="FLOCKORA Trust Score" sublabel="Biological collateral readiness" unit="/100" tone="brand" size={136} />
+          <BarChartVisual
+            title="Income vs Expense vs Voucher Capacity"
+            data={[
+              { label: 'Income', value: income, tone: 'brand' },
+              { label: 'Expenses', value: expenses, tone: 'warning' },
+              { label: 'Vouchers', value: credit.vouchers.reduce((s, v) => s + v.remainingAmountUgx, 0), tone: 'accent' },
+            ]}
+          />
+        </div>
+        <div className="expanded-list">
+          {trust.components.map((c) => (
+            <div className="expanded-list-item" key={c.label}>
+              <div><strong>{c.label}</strong><small>{c.detail}</small></div>
+              <Badge appearance="tint" color="informative">{c.points} / {c.maxPoints} pts</Badge>
+            </div>
+          ))}
+        </div>
+        <div className="hero-actions" style={{ marginTop: 10 }}>
+          <Button appearance="primary" onClick={() => void mintCertificate()}>Mint Biological Collateral Certificate</Button>
+        </div>
+        {credit.certificates.length > 0 ? (
+          <div className="expanded-list" style={{ marginTop: 10 }}>
+            {credit.certificates.map((cert) => (
+              <div className="expanded-list-item" key={cert.id}>
+                <div className="expanded-list-item__body">
+                  <strong>{cert.id} · {cert.totalBirds} birds · Trust Score {cert.trustScore}/100</strong>
+                  <small>SHA-256: <code>{cert.sha256Digest.slice(0, 32)}…</code> · Mode: {cert.bcsMode}</small>
+                </div>
+                <Badge appearance="tint" color="success">{cert.status}</Badge>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </Panel>
+
+      <Panel title="Apply for Closed-Loop Input Credit (Requires Financial Institution Assessment)">
+        <form className="expanded-form" onSubmit={submitCreditApplication}>
+          <label>Partner Institution<Select value={creditInstitution} onChange={(_, d) => setCreditInstitution(d.value)}><option>Green Acre SACCO</option><option>AgriTrust Commercial Bank (Demo)</option></Select></label>
+          <label>Requested Credit Line (UGX)<Input required type="number" min={50000} step={10000} value={creditAmount} onChange={(_, d) => setCreditAmount(d.value)} /></label>
+          <label className="expanded-form__wide">Input Purpose (Feed / Chicks / Vaccines)<Input required value={creditPurpose} onChange={(_, d) => setCreditPurpose(d.value)} /></label>
+          <Button type="submit" appearance="primary" disabled={!latestCert}>Submit to Institution for Independent Review</Button>
+        </form>
+        {credit.applications.length > 0 ? (
+          <div className="expanded-list" style={{ marginTop: 10 }}>
+            {credit.applications.map((app) => (
+              <div className="expanded-list-item" key={app.id}>
+                <div><strong>{app.id} · {app.institutionName} · UGX {app.requestedAmountUgx.toLocaleString()}</strong><small>{app.purpose} · Cert {app.certificateId}</small></div>
+                <Badge appearance="tint" color={app.status === 'Approved' ? 'success' : app.status === 'Rejected' ? 'danger' : 'warning'}>{app.status}</Badge>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </Panel>
+
       <Panel title="Add a ledger record"><form className="expanded-form" onSubmit={addEntry}><label>Type<Select value={entryType} onChange={(_, data) => setEntryType(data.value as 'Income' | 'Expense')}><option>Expense</option><option>Income</option></Select></label><label>Category<Input required maxLength={40} value={category} onChange={(_, data) => setCategory(data.value)} placeholder="Feed, sales, utilities…" /></label><label>Amount (UGX)<Input required type="number" min={1} step={1} value={amount} onChange={(_, data) => setAmount(data.value)} /></label><label>Note<Input maxLength={100} value={note} onChange={(_, data) => setNote(data.value)} /></label><Button type="submit" appearance="primary">Add local entry</Button></form></Panel>
       <Panel title="Ledger"><div className="expanded-table-wrap"><table className="expanded-table"><thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Amount</th><th>Note</th></tr></thead><tbody>{extension.finance.map((entry) => <tr key={entry.id}><td>{entry.date}</td><td><Badge appearance="outline">{entry.type}</Badge></td><td>{entry.category}</td><td>UGX {entry.amount.toLocaleString()}</td><td>{entry.note}</td></tr>)}</tbody></table></div></Panel>
-      <Text className="muted-copy">No financial provider, lender, or payment network is integrated. Figures are not verified.</Text>
+      <Text className="muted-copy">Closed-loop credit vouchers issued on approval appear in Marketplace for input redemption. Huawei Cloud adapter status: {getHuaweiServiceStatuses().find((s) => s.id === 'bcs')?.modeLabel}.</Text>
     </PageFrame>
   );
 }

@@ -1989,3 +1989,135 @@ select:focus-visible,
       padding-inline: 0;
   }
 }
+
+/* Stage 9: Visual Charts, Gauges & Offline PWA UX */
+.visual-gauge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 13px;
+}
+
+.visual-gauge-card {
+  display: grid !important;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 14px 12px !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-card) !important;
+  background: var(--surface-raised) !important;
+}
+
+.visual-gauge-svg {
+  display: block;
+}
+
+.visual-gauge-label {
+  color: var(--text-main);
+  font-size: 13px;
+}
+
+.visual-gauge-sub {
+  color: var(--text-muted);
+}
+
+.visual-chart-wrap {
+  width: 100%;
+  overflow-x: auto;
+  padding: 6px 0;
+}
+
+.visual-chart-svg {
+  width: 100%;
+  min-width: 280px;
+  height: auto;
+  display: block;
+}
+
+.visual-strip-wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.visual-strip-track {
+  display: flex;
+  height: 14px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+}
+
+.visual-strip-track > div {
+  min-width: 4px;
+  transition: width 240ms ease;
+}
+
+.visual-strip-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.visual-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.visual-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.climate-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 13px;
+}
+
+.climate-bar {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.climate-bar__head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.climate-bar__head strong {
+  color: var(--text-main);
+}
+
+.climate-bar__track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.climate-bar__fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.pwa-status-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 18px;
+  background: color-mix(in srgb, var(--brand-primary) 9%, var(--surface-raised));
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+

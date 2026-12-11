@@ -83,4 +83,76 @@ describe('farmReducer', () => {
     expect(updated.eggs).toEqual(seedState.eggs);
     expect(updated.audit[0]?.action).toBe('Alert resolved');
   });
+
+  it('preserves original CV count on review and prevents duplicate Egg Ledger posting', () => {
+    const withSession = farmReducer(seedState, {
+      type: 'add-vision-session',
+      session: {
+        id: 'cv-egg-101',
+        mode: 'egg_vision',
+        farmId: 'farm-kawempe-1',
+        farmName: 'Kawempe Farm',
+        houseId: 'house-1',
+        houseName: 'House 1',
+        createdAt: '2026-12-11T12:00:00Z',
+        videoSource: 'tray.mp4',
+        sourceType: 'recorded_upload',
+        modelVersion: 'egg-yolo-v1',
+        modelAvailable: true,
+        originalDetectedCount: 118,
+        reviewedCount: null,
+        uncertainDetections: 2,
+        reviewer: null,
+        reviewedAt: null,
+        processingStatus: 'awaiting_review',
+        statusMessage: 'Awaiting review',
+        averageConfidence: 89.5,
+        postedToEggLedger: false,
+        postedEggBatchId: null,
+        eggGrade: 'Large',
+      },
+      audit: makeAudit('Egg Vision session logged', 'cv-egg-101'),
+    });
+
+    const reviewed = farmReducer(withSession, {
+      type: 'review-vision-session',
+      sessionId: 'cv-egg-101',
+      reviewedCount: 120,
+      reviewer: 'Joseph Mukasa',
+      reviewedAt: 'Today · 12:05',
+      audit: makeAudit('Egg Vision count reviewed', '118 -> 120'),
+    });
+
+    const sessionAfterReview = reviewed.extension.visionSessions?.find((s) => s.id === 'cv-egg-101');
+    expect(sessionAfterReview?.originalDetectedCount).toBe(118);
+    expect(sessionAfterReview?.reviewedCount).toBe(120);
+    expect(sessionAfterReview?.processingStatus).toBe('reviewed');
+
+    const batch = {
+      id: 'EG-CV-101',
+      grade: 'Large' as const,
+      count: 120,
+      qualityPercent: 94,
+      status: 'Reconciled' as const,
+      collectedAt: 'Today · 12:06',
+    };
+
+    const postedOnce = farmReducer(reviewed, {
+      type: 'post-egg-vision-to-ledger',
+      sessionId: 'cv-egg-101',
+      batch,
+      audit: makeAudit('Posted Egg Vision', 'EG-CV-101'),
+    });
+    expect(postedOnce.eggs.filter((b) => b.id === 'EG-CV-101')).toHaveLength(1);
+    expect(postedOnce.extension.visionSessions?.find((s) => s.id === 'cv-egg-101')?.postedToEggLedger).toBe(true);
+
+    // Second attempt must be blocked (idempotent)
+    const postedTwice = farmReducer(postedOnce, {
+      type: 'post-egg-vision-to-ledger',
+      sessionId: 'cv-egg-101',
+      batch: { ...batch, id: 'EG-CV-101-DUP' },
+      audit: makeAudit('Duplicate attempt', 'EG-CV-101-DUP'),
+    });
+    expect(postedTwice.eggs).toHaveLength(postedOnce.eggs.length);
+  });
 });

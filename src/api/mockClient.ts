@@ -1,4 +1,7 @@
 import type { ApiClient, FarmExtensionState, FarmState } from './types';
+import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
+import { SEED_CONNECT_STATE } from '../connect/connectSeed';
+import { SEED_AGRI_CREDIT } from '../finance/agriCredit';
 
 const STORAGE_KEY = 'poultryguard-state';
 
@@ -51,6 +54,7 @@ export const seedState: FarmState = {
   ],
   partnerRequests: [],
   settings: {
+    country: 'UG',
     language: 'en',
     units: 'metric',
     notifications: true,
@@ -121,11 +125,25 @@ export const seedState: FarmState = {
       { id: 'user-manager', name: 'Grace N. · local profile', role: 'Farm manager', status: 'Active' },
       { id: 'user-worker', name: 'Farm worker · local profile', role: 'Worker', status: 'Active' },
     ],
+    visionSessions: [],
+    herbalNetwork: SEED_HERBAL_NETWORK,
+    connect: SEED_CONNECT_STATE,
+    agriCredit: SEED_AGRI_CREDIT,
   },
 };
 
 function createInitialState(): FarmState {
   return structuredClone(seedState);
+}
+
+function isSupportedStoredLanguage(lang: unknown): boolean {
+  return lang === 'en' || lang === 'lg' || lang === 'nyn' || lang === 'ttj' || lang === 'rn';
+}
+
+function normalizeLanguage(lang: unknown): FarmState['settings']['language'] {
+  if (lang === 'lg' || lang === 'nyn' || lang === 'ttj') return lang;
+  if (lang === 'rn') return 'nyn';
+  return 'en';
 }
 
 function isFarmState(value: unknown): value is FarmState {
@@ -156,7 +174,7 @@ function isFarmState(value: unknown): value is FarmState {
     && Array.isArray(candidate.extension.users)
     && typeof candidate.settings === 'object'
     && candidate.settings !== null
-    && (candidate.settings.language === 'en' || candidate.settings.language === 'lg' || candidate.settings.language === 'rn')
+    && isSupportedStoredLanguage(candidate.settings.language)
     && (candidate.settings.units === 'metric' || candidate.settings.units === 'imperial')
     && typeof candidate.settings.profileName === 'string'
     && typeof candidate.settings.farmName === 'string';
@@ -178,7 +196,7 @@ function isFarmStateBase(value: unknown): value is Omit<FarmState, 'extension'> 
     && typeof candidate.taskCount === 'number'
     && typeof candidate.settings === 'object'
     && candidate.settings !== null
-    && (candidate.settings.language === 'en' || candidate.settings.language === 'lg' || candidate.settings.language === 'rn')
+    && isSupportedStoredLanguage(candidate.settings.language)
     && (candidate.settings.units === 'metric' || candidate.settings.units === 'imperial')
     && typeof candidate.settings.profileName === 'string'
     && typeof candidate.settings.farmName === 'string';
@@ -191,8 +209,27 @@ export const mockClient: ApiClient = {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const stored: unknown = JSON.parse(raw) as unknown;
-        if (isFarmState(stored)) return stored;
-        if (isFarmStateBase(stored)) return { ...stored, extension: createInitialState().extension };
+        if (isFarmState(stored)) {
+          return {
+            ...stored,
+            settings: {
+              ...stored.settings,
+              country: stored.settings.country ?? 'UG',
+              language: normalizeLanguage(stored.settings.language),
+            },
+          };
+        }
+        if (isFarmStateBase(stored)) {
+          return {
+            ...stored,
+            settings: {
+              ...stored.settings,
+              country: stored.settings.country ?? 'UG',
+              language: normalizeLanguage(stored.settings.language),
+            },
+            extension: createInitialState().extension,
+          };
+        }
       }
     } catch {
       window.localStorage.removeItem(STORAGE_KEY);

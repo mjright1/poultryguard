@@ -1,5 +1,11 @@
 import type {
+  AgriCreditApplication,
+  AgriCreditVoucher,
   AuditEvent,
+  BiologicalCollateralCertificate,
+  DataAccessRequest,
+  DeveloperApp,
+  DeveloperLogEntry,
   Disclosure,
   EggBatch,
   FarmSettings,
@@ -7,9 +13,23 @@ import type {
   FarmExtensionState,
   Flock,
   HealthEvent,
+  HerbalFarmerQuestion,
+  HerbalKnowledgeRecord,
+  HerbalProduct,
+  HerbalResearchProject,
+  HerbalReviewStatus,
+  HerbalTeamProfile,
+  InstitutionalOrg,
+  InstitutionIntegrationStatus,
+  InstitutionVerificationStatus,
   PartnerRequest,
   SyncItem,
+  VisionSession,
+  VoucherRedemption,
 } from '../api/types';
+import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
+import { SEED_CONNECT_STATE } from '../connect/connectSeed';
+import { SEED_AGRI_CREDIT } from '../finance/agriCredit';
 
 export type FarmAction =
   | { type: 'add-flock'; flock: Flock }
@@ -17,6 +37,28 @@ export type FarmAction =
   | { type: 'reconcile-egg'; batchId: string; audit: AuditEvent }
   | { type: 'add-health-event'; event: HealthEvent }
   | { type: 'correct-capture'; captureId: string; birds: number; audit: AuditEvent }
+  | { type: 'add-vision-session'; session: VisionSession; audit: AuditEvent }
+  | { type: 'review-vision-session'; sessionId: string; reviewedCount: number; reviewer: string; reviewedAt: string; applyToFlockId?: string; audit: AuditEvent }
+  | { type: 'post-egg-vision-to-ledger'; sessionId: string; batch: EggBatch; audit: AuditEvent }
+  | { type: 'upsert-herbal-profile'; profile: HerbalTeamProfile; audit: AuditEvent }
+  | { type: 'add-herbal-record'; record: HerbalKnowledgeRecord; audit: AuditEvent }
+  | { type: 'update-herbal-status'; recordId: string; reviewStatus: HerbalReviewStatus; reviewNotes?: string; audit: AuditEvent }
+  | { type: 'add-herbal-research'; project: HerbalResearchProject; audit: AuditEvent }
+  | { type: 'ask-herbal-question'; question: HerbalFarmerQuestion; audit: AuditEvent }
+  | { type: 'answer-herbal-question'; questionId: string; response: string; respondedBy: string; respondedAt: string; audit: AuditEvent }
+  | { type: 'add-herbal-product'; product: HerbalProduct; audit: AuditEvent }
+  | { type: 'approve-herbal-product'; productId: string; approved: boolean; regulatoryStatus: HerbalProduct['regulatoryStatus']; audit: AuditEvent }
+  | { type: 'inquire-herbal-product'; productId: string; audit: AuditEvent }
+  | { type: 'register-organization'; organization: InstitutionalOrg; audit: AuditEvent }
+  | { type: 'update-organization-status'; organizationId: string; verificationStatus: InstitutionVerificationStatus; integrationStatus: InstitutionIntegrationStatus; audit: AuditEvent }
+  | { type: 'submit-access-request'; request: DataAccessRequest; audit: AuditEvent }
+  | { type: 'decide-access-request'; requestId: string; decision: 'approved' | 'rejected'; disclosure?: Disclosure; decidedBy: string; decidedAt: string; audit: AuditEvent }
+  | { type: 'register-developer-app'; app: DeveloperApp; log: DeveloperLogEntry; audit: AuditEvent }
+  | { type: 'update-developer-app-status'; appId: string; status: DeveloperApp['status']; approvedScopes?: string[]; log: DeveloperLogEntry; audit: AuditEvent }
+  | { type: 'mint-collateral-certificate'; certificate: BiologicalCollateralCertificate; audit: AuditEvent }
+  | { type: 'submit-agri-credit-application'; application: AgriCreditApplication; audit: AuditEvent }
+  | { type: 'decide-agri-credit-application'; applicationId: string; decision: 'Approved' | 'Rejected'; decidedBy: string; decidedAt: string; voucher?: AgriCreditVoucher; audit: AuditEvent }
+  | { type: 'redeem-agri-voucher'; voucherId: string; redemption: VoucherRedemption; audit: AuditEvent }
   | { type: 'grant-disclosure'; disclosure: Disclosure; audit: AuditEvent }
   | { type: 'revoke-disclosure'; disclosureId: string; audit: AuditEvent }
   | { type: 'add-audit'; audit: AuditEvent }
@@ -56,6 +98,413 @@ export function farmReducer(state: FarmState, action: FarmAction): FarmState {
         }),
         audit: [action.audit, ...state.audit],
       };
+    case 'add-vision-session': {
+      const existing = state.extension.visionSessions ?? [];
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          visionSessions: [action.session, ...existing],
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'review-vision-session': {
+      const existing = state.extension.visionSessions ?? [];
+      return {
+        ...state,
+        flocks: action.applyToFlockId
+          ? state.flocks.map((flock) =>
+              flock.id === action.applyToFlockId ? { ...flock, birds: action.reviewedCount } : flock,
+            )
+          : state.flocks,
+        extension: {
+          ...state.extension,
+          visionSessions: existing.map((session) =>
+            session.id === action.sessionId
+              ? {
+                  ...session,
+                  reviewedCount: action.reviewedCount,
+                  reviewer: action.reviewer,
+                  reviewedAt: action.reviewedAt,
+                  processingStatus: 'reviewed',
+                  statusMessage: `Reviewed by ${action.reviewer}: confirmed count ${action.reviewedCount}.`,
+                }
+              : session,
+          ),
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'post-egg-vision-to-ledger': {
+      const existing = state.extension.visionSessions ?? [];
+      const target = existing.find((s) => s.id === action.sessionId);
+      // Duplicate submission guard: never post the same Egg Vision session twice
+      if (!target || target.mode !== 'egg_vision' || target.postedToEggLedger || target.postedEggBatchId) {
+        return state;
+      }
+      if (state.eggs.some((batch) => batch.id === action.batch.id)) {
+        return state;
+      }
+      return {
+        ...state,
+        eggs: [action.batch, ...state.eggs],
+        extension: {
+          ...state.extension,
+          visionSessions: existing.map((session) =>
+            session.id === action.sessionId
+              ? {
+                  ...session,
+                  postedToEggLedger: true,
+                  postedEggBatchId: action.batch.id,
+                }
+              : session,
+          ),
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'upsert-herbal-profile': {
+      const herbal = state.extension.herbalNetwork ?? structuredClone(SEED_HERBAL_NETWORK);
+      const exists = herbal.profiles.some((p) => p.userId === action.profile.userId);
+      const profiles = exists
+        ? herbal.profiles.map((p) => (p.userId === action.profile.userId ? action.profile : p))
+        : [action.profile, ...herbal.profiles];
+      return {
+        ...state,
+        extension: { ...state.extension, herbalNetwork: { ...herbal, profiles } },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'add-herbal-record': {
+      const herbal = state.extension.herbalNetwork ?? structuredClone(SEED_HERBAL_NETWORK);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          herbalNetwork: { ...herbal, records: [action.record, ...herbal.records] },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'update-herbal-status': {
+      const herbal = state.extension.herbalNetwork ?? structuredClone(SEED_HERBAL_NETWORK);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          herbalNetwork: {
+            ...herbal,
+            records: herbal.records.map((r) =>
+              r.id === action.recordId
+                ? {
+                    ...r,
+                    reviewStatus: action.reviewStatus,
+                    reviewNotes: action.reviewNotes ?? r.reviewNotes,
+                    updatedAt: new Date().toISOString().slice(0, 10),
+                  }
+                : r,
+            ),
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'add-herbal-research': {
+      const herbal = state.extension.herbalNetwork ?? structuredClone(SEED_HERBAL_NETWORK);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          herbalNetwork: {
+            ...herbal,
+            researchProjects: [action.project, ...herbal.researchProjects],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'ask-herbal-question': {
+      const herbal = state.extension.herbalNetwork ?? structuredClone(SEED_HERBAL_NETWORK);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          herbalNetwork: {
+            ...herbal,
+            farmerQuestions: [action.question, ...herbal.farmerQuestions],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'answer-herbal-question': {
+      const herbal = state.extension.herbalNetwork ?? structuredClone(SEED_HERBAL_NETWORK);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          herbalNetwork: {
+            ...herbal,
+            farmerQuestions: herbal.farmerQuestions.map((q) =>
+              q.id === action.questionId
+                ? {
+                    ...q,
+                    response: action.response,
+                    respondedBy: action.respondedBy,
+                    respondedAt: action.respondedAt,
+                  }
+                : q,
+            ),
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'add-herbal-product': {
+      const herbal = state.extension.herbalNetwork ?? structuredClone(SEED_HERBAL_NETWORK);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          herbalNetwork: {
+            ...herbal,
+            products: [action.product, ...herbal.products],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'approve-herbal-product': {
+      const herbal = state.extension.herbalNetwork ?? structuredClone(SEED_HERBAL_NETWORK);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          herbalNetwork: {
+            ...herbal,
+            products: herbal.products.map((p) =>
+              p.id === action.productId
+                ? {
+                    ...p,
+                    approvedForListing: action.approved,
+                    regulatoryStatus: action.regulatoryStatus,
+                  }
+                : p,
+            ),
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'inquire-herbal-product': {
+      const herbal = state.extension.herbalNetwork ?? structuredClone(SEED_HERBAL_NETWORK);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          herbalNetwork: {
+            ...herbal,
+            products: herbal.products.map((p) =>
+              p.id === action.productId ? { ...p, inquiries: p.inquiries + 1 } : p,
+            ),
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'register-organization': {
+      const connect = state.extension.connect ?? structuredClone(SEED_CONNECT_STATE);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          connect: {
+            ...connect,
+            organizations: [action.organization, ...connect.organizations],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'update-organization-status': {
+      const connect = state.extension.connect ?? structuredClone(SEED_CONNECT_STATE);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          connect: {
+            ...connect,
+            organizations: connect.organizations.map((org) =>
+              org.id === action.organizationId
+                ? {
+                    ...org,
+                    verificationStatus: action.verificationStatus,
+                    integrationStatus: action.integrationStatus,
+                  }
+                : org,
+            ),
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'submit-access-request': {
+      const connect = state.extension.connect ?? structuredClone(SEED_CONNECT_STATE);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          connect: {
+            ...connect,
+            accessRequests: [action.request, ...connect.accessRequests],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'decide-access-request': {
+      const connect = state.extension.connect ?? structuredClone(SEED_CONNECT_STATE);
+      return {
+        ...state,
+        disclosures: action.disclosure ? [action.disclosure, ...state.disclosures] : state.disclosures,
+        extension: {
+          ...state.extension,
+          connect: {
+            ...connect,
+            accessRequests: connect.accessRequests.map((req) =>
+              req.id === action.requestId
+                ? {
+                    ...req,
+                    status: action.decision,
+                    decidedBy: action.decidedBy,
+                    decidedAt: action.decidedAt,
+                  }
+                : req,
+            ),
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'register-developer-app': {
+      const connect = state.extension.connect ?? structuredClone(SEED_CONNECT_STATE);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          connect: {
+            ...connect,
+            developerApps: [action.app, ...connect.developerApps],
+            developerLogs: [action.log, ...connect.developerLogs],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'update-developer-app-status': {
+      const connect = state.extension.connect ?? structuredClone(SEED_CONNECT_STATE);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          connect: {
+            ...connect,
+            developerApps: connect.developerApps.map((app) =>
+              app.id === action.appId
+                ? {
+                    ...app,
+                    status: action.status,
+                    approvedScopes: action.approvedScopes ?? app.approvedScopes,
+                  }
+                : app,
+            ),
+            developerLogs: [action.log, ...connect.developerLogs],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'mint-collateral-certificate': {
+      const credit = state.extension.agriCredit ?? structuredClone(SEED_AGRI_CREDIT);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          agriCredit: {
+            ...credit,
+            certificates: [action.certificate, ...credit.certificates],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'submit-agri-credit-application': {
+      const credit = state.extension.agriCredit ?? structuredClone(SEED_AGRI_CREDIT);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          agriCredit: {
+            ...credit,
+            applications: [action.application, ...credit.applications],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'decide-agri-credit-application': {
+      const credit = state.extension.agriCredit ?? structuredClone(SEED_AGRI_CREDIT);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          agriCredit: {
+            ...credit,
+            applications: credit.applications.map((app) =>
+              app.id === action.applicationId
+                ? {
+                    ...app,
+                    status: action.decision,
+                    decidedBy: action.decidedBy,
+                    decidedAt: action.decidedAt,
+                  }
+                : app,
+            ),
+            vouchers: action.voucher ? [action.voucher, ...credit.vouchers] : credit.vouchers,
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'redeem-agri-voucher': {
+      const credit = state.extension.agriCredit ?? structuredClone(SEED_AGRI_CREDIT);
+      const targetVoucher = credit.vouchers.find((v) => v.id === action.voucherId);
+      if (!targetVoucher || targetVoucher.remainingAmountUgx < action.redemption.amountUgx || action.redemption.amountUgx <= 0) {
+        return state;
+      }
+      const nextRemaining = targetVoucher.remainingAmountUgx - action.redemption.amountUgx;
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          agriCredit: {
+            ...credit,
+            vouchers: credit.vouchers.map((v) =>
+              v.id === action.voucherId
+                ? {
+                    ...v,
+                    remainingAmountUgx: nextRemaining,
+                    status: nextRemaining === 0 ? 'Redeemed' : 'Active',
+                  }
+                : v,
+            ),
+            redemptions: [action.redemption, ...credit.redemptions],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
     case 'grant-disclosure':
       return { ...state, disclosures: [action.disclosure, ...state.disclosures], audit: [action.audit, ...state.audit] };
     case 'revoke-disclosure':

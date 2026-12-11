@@ -1,4 +1,4 @@
-name: Deploy funder preview
+name: Deploy FLOCKORA PWA Preview
 
 on:
   push:
@@ -28,6 +28,10 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Typecheck & Unit/Integration Tests
+        run: |
+          npx tsc --noEmit
+          npx vitest run
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer, type Dispatc
 import { api } from '../api';
 import type { FarmState, ThemePreference } from '../api/types';
 import { farmReducer, type FarmAction } from './farmReducer';
+import { persistQueueToIndexedDb } from '../offline/syncEngine';
 
 interface FarmContextValue {
   state: FarmState;
@@ -25,6 +26,7 @@ export function FarmProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     api.saveState(state);
+    void persistQueueToIndexedDb(state.syncQueue);
     window.localStorage.setItem('app-theme', state.settings.theme);
   }, [state]);
 

@@ -6,3 +6,8 @@ coverage/
 !.env.example
 public/poultryguard-icon-192.png
 public/poultryguard-icon-512.png
+.venv/
+__pycache__/
+*.pyc
+services/api/dist/
+services/cv-service/data/
