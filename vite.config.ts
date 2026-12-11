@@ -49,11 +49,10 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     build: {
+      chunkSizeWarningLimit: 900,
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (id.includes('node_modules/@fluentui/react-icons')) return 'fluent-icons';
-            if (id.includes('node_modules/@fluentui')) return 'fluent-ui';
             if (id.includes('node_modules/react-router')) return 'router';
             if (id.includes('node_modules/motion')) return 'motion';
             return undefined;
