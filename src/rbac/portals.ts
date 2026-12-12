@@ -54,6 +54,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         label: '1. Farm Command Centre',
         items: [
           { id: 'overview', label: 'Overview', translationKey: 'overview', route: '/', requiredResource: 'farm_records', requiredAction: 'view' },
+          { id: 'master-dashboard', label: 'Master Dashboard', route: '/master-dashboard', requiredResource: 'local_voice', requiredAction: 'view' },
           { id: 'farms', label: 'Farm Management', route: '/farms', requiredResource: 'farm_records', requiredAction: 'view' },
           { id: 'flocks', label: 'Farms & Flocks', translationKey: 'flocks', route: '/flocks', requiredResource: 'flock_records', requiredAction: 'view' },
           { id: 'houses', label: 'Houses', translationKey: 'houses', route: '/houses', requiredResource: 'poultry_houses', requiredAction: 'view' },
@@ -197,6 +198,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         label: 'Veterinary Workspace',
         items: [
           { id: 'vet-home', label: 'Veterinary Dashboard', route: '/portal/veterinary', requiredResource: 'health_records', requiredAction: 'view' },
+          { id: 'vet-master', label: 'Master Dashboard', route: '/master-dashboard', requiredResource: 'local_voice', requiredAction: 'view' },
           { id: 'vet-farmers', label: 'Assigned Farmers', route: '/portal/veterinary?section=farmers', requiredResource: 'farm_records', requiredAction: 'view' },
           { id: 'vet-health', label: 'Health Records', route: '/portal/veterinary?section=health', requiredResource: 'health_records', requiredAction: 'view' },
           { id: 'vet-vaccines', label: 'Vaccination Records', route: '/portal/veterinary?section=vaccinations', requiredResource: 'health_records', requiredAction: 'view' },
@@ -435,6 +437,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         id: 'admin-core',
         label: 'Governance & Access',
         items: [
+          { id: 'admin-master', label: 'Master Dashboard', route: '/master-dashboard', requiredResource: 'local_voice', requiredAction: 'view' },
           { id: 'admin-users', label: '1. User Management', route: '/admin/users', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
           { id: 'admin-roles', label: '2. Role Management', route: '/admin/roles', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
           { id: 'admin-perms', label: '3. Permission Management', route: '/admin/permissions', requiredResource: 'rbac_users_roles', requiredAction: 'view' },

@@ -354,6 +354,9 @@ export interface VisionSession {
   averageConfidence: number | null;
   collectionZone?: EggCollectionZone;
   sampleFrames?: VisionFramePreview[];
+  uniqueTrackedIdsCount?: number;
+  duplicatePreventedCount?: number;
+  processingMs?: number;
   postedToEggLedger: boolean;
   postedEggBatchId: string | null;
   eggGrade?: EggBatch['grade'];

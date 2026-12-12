@@ -1,9 +1,7 @@
 import { Badge, Button, Card, Dropdown, Option } from '@fluentui/react-components';
 import {
   ArrowRightRegular,
-  ArrowSyncRegular,
   BookOpenRegular,
-  BuildingRegular,
   CalendarLtrRegular,
   CameraRegular,
   ChartMultipleRegular,
@@ -12,7 +10,6 @@ import {
   FoodEggRegular,
   LeafTwoRegular,
   LocalLanguageRegular,
-  ShieldCheckmarkRegular,
   ShoppingBagRegular,
   VideoClipRegular,
 } from '@fluentui/react-icons';
@@ -20,20 +17,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { CountryCode, Language } from '../api/types';
 import { fetchLiveWeather, readCachedWeather, type LiveWeatherSnapshot, type WeatherIconKind } from '../api/weatherClient';
-import {
-  HeroPanel,
-  ModuleShowcaseCard,
-  SystemHealthPanel,
-  ValueChainStrip,
-} from '../components/PagePrimitives';
+import { ValueChainStrip } from '../components/PagePrimitives';
 import { GroupedDualBarChart, type DualBarPoint } from '../components/VisualCharts';
 import { calculateTrustScore } from '../finance/agriCredit';
-import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
-import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { LANGUAGE_METADATA, getLanguagesForCountry } from '../i18n/translations';
 import { ROLE_DEFINITIONS } from '../rbac/matrix';
 import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
+import { MasterDashboardContent } from './MasterDashboardPage';
 
 function assetUrl(path: string): string {
   const base = import.meta.env.BASE_URL || '/';
@@ -122,18 +113,6 @@ function KpiBarnIcon() {
   );
 }
 
-function KpiUsersIcon() {
-  return (
-    <svg width="42" height="42" viewBox="0 0 48 48" aria-hidden="true">
-      <circle cx="24" cy="24" r="22" fill="#eff6ff" />
-      <circle cx="20" cy="19" r="5" fill="#2563eb" />
-      <path d="M11 33c0-4.5 4-7.5 9-7.5s9 3 9 7.5" fill="#3b82f6" />
-      <circle cx="31" cy="20" r="4" fill="#60a5fa" />
-      <path d="M27 33c1-3.2 3.6-5.2 7-5.2 2.4 0 4.5 1.2 5 3.2" fill="#60a5fa" />
-    </svg>
-  );
-}
-
 function UgandaFlagMini() {
   return (
     <span className="ug-flag-mini" aria-hidden="true">
@@ -146,7 +125,7 @@ function UgandaFlagMini() {
 
 export function OverviewPage() {
   const { state, dispatch } = useFarm();
-  const { actor, users, can } = useAuth();
+  const { actor } = useAuth();
   const navigate = useNavigate();
 
   const [viewMode, setViewMode] = useState<'farmer' | 'ecosystem'>('farmer');
@@ -180,11 +159,6 @@ export function OverviewPage() {
     : 1;
   const activeHousesCount = Math.max(1, state.extension.houses.length);
   const trustScore = calculateTrustScore(state).score;
-  const queuedSync = state.syncQueue.filter((item) => item.status === 'Queued').length;
-  const visionSessions = state.extension.visionSessions ?? [];
-  const herbs = state.extension.herbalNetwork ?? SEED_HERBAL_NETWORK;
-  const connect = state.extension.connect ?? SEED_CONNECT_STATE;
-  const canManageAdmin = can('view', 'rbac_users_roles').allowed;
 
   const formattedDate = useMemo(() => {
     try {
@@ -570,195 +544,8 @@ export function OverviewPage() {
           </section>
         </>
       ) : (
-        /* Master Ecosystem Board View */
-        <>
-          <HeroPanel
-            eyebrow="FLOCKORA MASTER CONTROL BOARD"
-            title="FLOCKORA Master Control Board"
-            description="Your complete poultry ecosystem at a glance — vision, multilingual knowledge, herbal research, partner integrations, offline sync, and role access."
-            statusLabel={state.settings.offlineMode ? 'Offline Active' : 'System Online'}
-            statusDetail={`Queue: ${queuedSync} waiting`}
-          />
-
-          <section className="overview-kpi-grid" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }} aria-label="Ecosystem summary KPIs">
-            <Card className="kpi-stat-card" onClick={() => navigate('/flocks')}>
-              <KpiRoosterIcon />
-              <div className="kpi-stat-meta">
-                <span className="kpi-stat-label">Total Birds</span>
-                <strong className="kpi-stat-value">{totalBirds.toLocaleString()}</strong>
-                <span className="kpi-stat-delta kpi-delta--green">↑ {state.flocks.length} flocks</span>
-              </div>
-            </Card>
-            <Card className="kpi-stat-card" onClick={() => navigate('/eggs')}>
-              <KpiEggIcon />
-              <div className="kpi-stat-meta">
-                <span className="kpi-stat-label">Eggs Today</span>
-                <strong className="kpi-stat-value">{todayEggs.toLocaleString()}</strong>
-                <span className="kpi-stat-delta kpi-delta--amber">↑ {state.eggs.length} batches</span>
-              </div>
-            </Card>
-            <Card className="kpi-stat-card" onClick={() => navigate('/houses')}>
-              <KpiBarnIcon />
-              <div className="kpi-stat-meta">
-                <span className="kpi-stat-label">Poultry Houses</span>
-                <strong className="kpi-stat-value">{activeHousesCount}</strong>
-                <span className="kpi-stat-delta kpi-delta--muted">Kawempe</span>
-              </div>
-            </Card>
-            <Card className="kpi-stat-card" onClick={() => navigate(canManageAdmin ? '/admin' : '/auth')}>
-              <KpiUsersIcon />
-              <div className="kpi-stat-meta">
-                <span className="kpi-stat-label">Stakeholder Accounts</span>
-                <strong className="kpi-stat-value">{users.length}</strong>
-                <span className="kpi-stat-delta kpi-delta--blue">15 roles</span>
-              </div>
-            </Card>
-            <Card className="kpi-stat-card" onClick={() => navigate('/sync')}>
-              <ArrowSyncRegular style={{ fontSize: 30, color: '#1b8c3f' }} />
-              <div className="kpi-stat-meta">
-                <span className="kpi-stat-label">Sync Status</span>
-                <strong className="kpi-stat-value" style={{ fontSize: 18 }}>
-                  {queuedSync === 0 ? 'Up to date' : `${queuedSync} queued`}
-                </strong>
-                <span className="kpi-stat-delta kpi-delta--green">IndexedDB</span>
-              </div>
-            </Card>
-          </section>
-
-          <section className="master-board-layout" aria-label="Ecosystem core modules and system health">
-            <div className="module-showcase-grid">
-              <ModuleShowcaseCard
-                title="1. Computer Vision Centre"
-                subtitle="Flock Vision & Egg Vision"
-                badgeText="Active"
-                tone="green"
-                image="images/vision-detected.jpg"
-                imageAlt="Poultry computer vision detection preview"
-                icon={<CameraRegular />}
-                stats={[
-                  { label: 'CV Sessions', value: String(visionSessions.length) },
-                  { label: 'Eggs Counted', value: todayEggs.toLocaleString() },
-                ]}
-                actionLabel="Open Vision Centre"
-                onAction={() => navigate('/vision')}
-              />
-
-              <ModuleShowcaseCard
-                title="2. LocalVoice"
-                subtitle="Multilingual Poultry Assistant"
-                badgeText="Active"
-                tone="blue"
-                image="images/voice-phone.jpg"
-                imageAlt="LocalVoice multilingual mobile interface"
-                icon={<LocalLanguageRegular />}
-                stats={[
-                  { label: 'Languages', value: '4' },
-                  { label: 'Offline Packs', value: 'Saved Local' },
-                ]}
-                actionLabel="Open LocalVoice"
-                onAction={() => navigate('/localvoice')}
-              />
-
-              <ModuleShowcaseCard
-                title="3. Herbal Network"
-                subtitle="Herbal Knowledge & Research"
-                badgeText="Active"
-                tone="purple"
-                image="images/herbal-mortar.jpg"
-                imageAlt="Ethnoveterinary herbal research mortar"
-                icon={<LeafTwoRegular />}
-                stats={[
-                  { label: 'Herb Records', value: String(herbs.records.length) },
-                  { label: 'Research Projects', value: String(herbs.researchProjects.length) },
-                ]}
-                actionLabel="Open Herbal Network"
-                onAction={() => navigate('/herbal')}
-              />
-
-              <ModuleShowcaseCard
-                title="4. FLOCKORA Connect"
-                subtitle="Institutions & Partner Services"
-                badgeText="Active"
-                tone="orange"
-                image="images/card-connect.jpg"
-                imageAlt="Value chain institutional partners"
-                icon={<BuildingRegular />}
-                stats={[
-                  { label: 'Partners', value: String(connect.organizations.length) },
-                  { label: 'Consent Requests', value: String(connect.accessRequests.length) },
-                ]}
-                actionLabel="Open Connect"
-                onAction={() => navigate('/partners')}
-              />
-
-              <ModuleShowcaseCard
-                title="5. Platform Foundation"
-                subtitle="Offline Storage & Synchronization"
-                badgeText="Active"
-                tone="slate"
-                image="images/server-shield.jpg"
-                imageAlt="Platform storage and sync foundation"
-                icon={<ArrowSyncRegular />}
-                stats={[
-                  { label: 'Local Store', value: 'IndexedDB' },
-                  { label: 'Sync Queue', value: String(queuedSync) },
-                ]}
-                actionLabel="View System Status"
-                onAction={() => navigate('/sync')}
-              />
-
-              <ModuleShowcaseCard
-                title="6. Role-Based Access Control"
-                subtitle="Secure Access & Permissions"
-                badgeText="Active"
-                tone="emerald"
-                image="images/server-shield.jpg"
-                imageAlt="Role-based access control shield"
-                icon={<ShieldCheckmarkRegular />}
-                stats={[
-                  { label: 'Roles', value: String(Object.keys(ROLE_DEFINITIONS).length) },
-                  { label: 'Active Users', value: String(users.filter((u) => u.status === 'active').length) },
-                ]}
-                actionLabel="Manage Access"
-                onAction={() => navigate(canManageAdmin ? '/admin' : '/auth')}
-              />
-            </div>
-
-            <div className="master-right-rail">
-              <Card className="bottom-panel-card">
-                <div className="bottom-panel-head">
-                  <div className="bottom-panel-title">
-                    <span className="activity-clock-dot" aria-hidden="true">◷</span>
-                    <strong>Recent Activity</strong>
-                  </div>
-                  <button type="button" className="view-all-link" onClick={() => navigate('/sync')}>
-                    View All →
-                  </button>
-                </div>
-                <div className="activity-feed-list">
-                  {activityItems.map((item) => (
-                    <div key={item.id} className="activity-feed-row">
-                      <span className={`activity-icon ${item.toneClass}`}>{item.icon}</span>
-                      <div className="activity-feed-text">
-                        <strong>{item.title}</strong>
-                        <span>{item.time} · {item.subtitle}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-
-              <SystemHealthPanel
-                items={[
-                  { label: 'Frontend PWA', status: 'Healthy', healthy: true },
-                  { label: 'Weather API', status: liveWeather?.source === 'live-open-meteo' ? 'Live' : 'Cached', healthy: true },
-                  { label: 'Browser Vision', status: 'Ready', healthy: true },
-                  { label: 'Offline Store', status: 'IndexedDB', healthy: true },
-                ]}
-              />
-            </div>
-          </section>
-        </>
+        /* Role-Based FLOCKORA Master Dashboard View */
+        <MasterDashboardContent embedded />
       )}
 
       {/* 5. Poultry Value Chain Strip shown across bottom */}

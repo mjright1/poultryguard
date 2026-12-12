@@ -1,3 +1,4 @@
+import { SessionObjectTracker, type RawDetectionBox } from './sessionTracker';
 import type { EggCollectionZone, VisionBoundingBox, VisionFramePreview, VisionMode } from './types';
 
 interface CocoPrediction {
@@ -32,7 +33,7 @@ async function loadCocoModel(): Promise<CocoModel | null> {
 function detectEggBlobsOnCanvas(
   canvas: HTMLCanvasElement,
   zone: EggCollectionZone,
-): VisionBoundingBox[] {
+): RawDetectionBox[] {
   const ctx = canvas.getContext('2d');
   if (!ctx) return [];
   const w = canvas.width;
@@ -76,7 +77,7 @@ function detectEggBlobsOnCanvas(
   }
 
   const visited = new Uint8Array(cols * rows);
-  const boxes: VisionBoundingBox[] = [];
+  const boxes: RawDetectionBox[] = [];
   const stack: number[] = [];
 
   for (let r = zyMin; r < zyMax; r += 1) {
@@ -116,18 +117,14 @@ function detectEggBlobsOnCanvas(
       const aspect = bw / Math.max(1, bh);
       const areaFraction = (bw * bh) / (w * h);
       if (area >= 6 && areaFraction >= 0.0012 && areaFraction <= 0.18 && aspect >= 0.45 && aspect <= 2.1) {
-        const cy = (minR * step + bh / 2) / h;
-        const idxNum = boxes.length + 1;
         boxes.push({
-          trackId: `egg-${idxNum}`,
           label: 'egg_candidate',
-          confidence: Math.min(0.89, 0.56 + areaFraction * 2.5),
+          confidence: Math.min(0.92, 0.58 + areaFraction * 2.5),
           x: (minC * step) / w,
           y: (minR * step) / h,
           width: bw / w,
           height: bh / h,
           uncertain: area < 12,
-          crossedLine: cy >= zone.countingLineY,
         });
       }
     }
@@ -194,8 +191,53 @@ export interface BrowserVisionAnalysis {
   detectedCount: number | null;
   uncertainDetections: number;
   averageConfidence: number | null;
+  uniqueTrackedIdsCount: number;
+  duplicatePreventedCount: number;
+  processingMs: number;
   sampleFrames: VisionFramePreview[];
   statusMessage: string;
+}
+
+export async function detectLiveCanvasFrame(params: {
+  mode: VisionMode;
+  canvas: HTMLCanvasElement;
+  zone: EggCollectionZone;
+  tracker: SessionObjectTracker;
+}): Promise<{ boxes: VisionBoundingBox[]; modelVersion: string; latencyMs: number }> {
+  const start = performance.now();
+  if (params.mode === 'flock_vision') {
+    const model = await loadCocoModel();
+    if (!model) {
+      return { boxes: [], modelVersion: 'awaiting-model', latencyMs: Math.round(performance.now() - start) };
+    }
+    const preds = await model.detect(params.canvas, 35, 0.18);
+    const raw: RawDetectionBox[] = preds
+      .filter((p) => p.class === 'bird')
+      .map((p) => {
+        const [bx, by, bw, bh] = p.bbox;
+        return {
+          label: 'bird',
+          confidence: p.score,
+          x: Math.max(0, bx / params.canvas.width),
+          y: Math.max(0, by / params.canvas.height),
+          width: Math.min(1, bw / params.canvas.width),
+          height: Math.min(1, bh / params.canvas.height),
+          uncertain: p.score < 0.45,
+        };
+      });
+    return {
+      boxes: params.tracker.update(raw, undefined, false),
+      modelVersion: 'browser-tfjs-coco-ssd-v2',
+      latencyMs: Math.round(performance.now() - start),
+    };
+  }
+
+  const rawEggs = detectEggBlobsOnCanvas(params.canvas, params.zone);
+  return {
+    boxes: params.tracker.update(rawEggs, params.zone, false),
+    modelVersion: 'browser-canvas-egg-contour-v1',
+    latencyMs: Math.round(performance.now() - start),
+  };
 }
 
 export async function runBrowserVisionInference(params: {
@@ -204,6 +246,7 @@ export async function runBrowserVisionInference(params: {
   liveCanvas?: HTMLCanvasElement | null;
   collectionZone?: EggCollectionZone;
 }): Promise<BrowserVisionAnalysis> {
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return {
       available: false,
@@ -211,6 +254,9 @@ export async function runBrowserVisionInference(params: {
       detectedCount: null,
       uncertainDetections: 0,
       averageConfidence: null,
+      uniqueTrackedIdsCount: 0,
+      duplicatePreventedCount: 0,
+      processingMs: 0,
       sampleFrames: [],
       statusMessage: 'Browser canvas unavailable in this runtime.',
     };
@@ -235,10 +281,15 @@ export async function runBrowserVisionInference(params: {
       detectedCount: null,
       uncertainDetections: 0,
       averageConfidence: null,
+      uniqueTrackedIdsCount: 0,
+      duplicatePreventedCount: 0,
+      processingMs: 0,
       sampleFrames: [],
       statusMessage: 'No decodable photo, video, or live camera frame provided yet.',
     };
   }
+
+  const tracker = new SessionObjectTracker(params.mode);
 
   if (params.mode === 'flock_vision') {
     const model = await loadCocoModel();
@@ -249,13 +300,15 @@ export async function runBrowserVisionInference(params: {
         detectedCount: null,
         uncertainDetections: 0,
         averageConfidence: null,
+        uniqueTrackedIdsCount: 0,
+        duplicatePreventedCount: 0,
+        processingMs: 0,
         sampleFrames: [],
         statusMessage: 'TensorFlow.js COCO-SSD model could not initialize on this device (start Python FastAPI service or check network for initial model weights).',
       };
     }
 
     const sampleFrames: VisionFramePreview[] = [];
-    let maxFrameBirds = 0;
     let confSum = 0;
     let confTotal = 0;
     let uncertainCount = 0;
@@ -264,14 +317,13 @@ export async function runBrowserVisionInference(params: {
       const { canvas, timestampSec } = frames[i]!;
       const predictions = await model.detect(canvas, 40, 0.15);
       const birdPreds = predictions.filter((p) => p.class === 'bird');
-      const boxes: VisionBoundingBox[] = birdPreds.map((pred, idx) => {
+      const raw: RawDetectionBox[] = birdPreds.map((pred) => {
         const [bx, by, bw, bh] = pred.bbox;
         const uncertain = pred.score < 0.45;
         if (uncertain) uncertainCount += 1;
         confSum += pred.score;
         confTotal += 1;
         return {
-          trackId: `bird-${idx + 1}`,
           label: 'bird',
           confidence: pred.score,
           x: Math.max(0, bx / canvas.width),
@@ -281,49 +333,65 @@ export async function runBrowserVisionInference(params: {
           uncertain,
         };
       });
-      if (boxes.length > maxFrameBirds) maxFrameBirds = boxes.length;
+      const trackedBoxes = tracker.update(raw, undefined, frames.length === 1);
       sampleFrames.push({
         frameIndex: i,
         timestampSec,
-        boxes,
+        boxes: trackedBoxes,
       });
     }
+
+    const elapsedMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt);
+    const uniqueBirds = tracker.uniqueCounted;
 
     return {
       available: true,
       modelVersion: 'browser-tfjs-coco-ssd-v2',
-      detectedCount: maxFrameBirds,
+      detectedCount: uniqueBirds,
       uncertainDetections: uncertainCount,
       averageConfidence: confTotal > 0 ? Math.round((confSum / confTotal) * 1000) / 1000 : null,
+      uniqueTrackedIdsCount: tracker.totalTracksCreated,
+      duplicatePreventedCount: tracker.duplicatesPrevented,
+      processingMs: elapsedMs,
       sampleFrames,
       statusMessage:
-        maxFrameBirds > 0
-          ? `Real browser TensorFlow.js COCO-SSD detected ${maxFrameBirds} bird(s) across ${sampleFrames.length} sampled frame(s). Please review before saving.`
+        uniqueBirds > 0
+          ? `TensorFlow.js COCO-SSD + IoU tracker detected ${uniqueBirds} unique bird(s) across ${sampleFrames.length} frame(s) (${tracker.duplicatesPrevented} duplicate re-detections prevented). Review before saving.`
           : `TensorFlow.js COCO-SSD scanned ${sampleFrames.length} frame(s) and found 0 birds above 15% confidence. Enter human review count or capture a clearer angle.`,
     };
   }
 
-  // Egg Vision contour/shell blob scan inside collection zone
+  // Egg Vision contour/shell blob scan inside ROI + cross-frame IoU & line deduplication
   const zone = params.collectionZone ?? { x: 0.12, y: 0.16, width: 0.76, height: 0.68, countingLineY: 0.54 };
-  const sampleFrames: VisionFramePreview[] = frames.map(({ canvas, timestampSec }, i) => ({
-    frameIndex: i,
-    timestampSec,
-    boxes: detectEggBlobsOnCanvas(canvas, zone),
-  }));
-  const peakFrame = sampleFrames.reduce((best, f) => (f.boxes.length > best.boxes.length ? f : best), sampleFrames[0]!);
+  const isSingleFrame = frames.length === 1;
+  const sampleFrames: VisionFramePreview[] = frames.map(({ canvas, timestampSec }, i) => {
+    const rawEggs = detectEggBlobsOnCanvas(canvas, zone);
+    const tracked = tracker.update(rawEggs, zone, isSingleFrame);
+    return {
+      frameIndex: i,
+      timestampSec,
+      boxes: tracked,
+    };
+  });
+
   const allBoxes = sampleFrames.flatMap((f) => f.boxes);
   const avgConf = allBoxes.length > 0
     ? Math.round((allBoxes.reduce((s, b) => s + b.confidence, 0) / allBoxes.length) * 1000) / 1000
     : null;
   const uncertainCount = allBoxes.filter((b) => b.uncertain).length;
+  const elapsedMs = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt);
+  const countedEggs = tracker.uniqueCounted;
 
   return {
     available: true,
     modelVersion: 'browser-canvas-egg-contour-v1',
-    detectedCount: peakFrame.boxes.length,
+    detectedCount: countedEggs,
     uncertainDetections: uncertainCount,
     averageConfidence: avgConf,
+    uniqueTrackedIdsCount: tracker.totalTracksCreated,
+    duplicatePreventedCount: tracker.duplicatesPrevented,
+    processingMs: elapsedMs,
     sampleFrames,
-    statusMessage: `Browser zone contour scanner detected ${peakFrame.boxes.length} egg candidate(s) in collection zone (${peakFrame.boxes.filter((b) => b.crossedLine).length} across counting line). Human reconciliation required before posting to Egg Ledger.`,
+    statusMessage: `Zone ROI + IoU tracker counted ${countedEggs} unique egg(s) inside collection zone across ${sampleFrames.length} frame(s) (${tracker.duplicatesPrevented} duplicate detections prevented). Human reconciliation required before posting to Egg Ledger.`,
   };
 }

@@ -1,0 +1,72 @@
+name: Build FLOCKORA Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle & generate icons for Capacitor
+        run: npm run build
+        env:
+          VITE_BASE_PATH: ""
+
+      - name: Sync Capacitor Android assets
+        run: npx cap sync android
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK Licenses
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK filename
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk FLOCKORA.apk
+
+      - name: Upload FLOCKORA.apk Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FLOCKORA-android-apk
+          path: FLOCKORA.apk
+
+      - name: Publish FLOCKORA.apk to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: FLOCKORA Android APK
+          make_latest: true
+          body: Automated Android APK build of FLOCKORA (powered by Capacitor with offline PWA bundle and custom FLOCKORA logo).
+          files: FLOCKORA.apk

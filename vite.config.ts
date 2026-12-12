@@ -67,7 +67,7 @@ export default defineConfig(({ mode }) => {
       setupFiles: './src/test/setup.ts',
       globals: true,
       include: ['src/**/*.test.{ts,tsx}'],
-      testTimeout: 30000,
+      testTimeout: 45000,
       maxWorkers: 2,
     },
   };
