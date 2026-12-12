@@ -1,4 +1,5 @@
 import {
+  Avatar,
   Badge,
   Body1,
   Button,
@@ -48,6 +49,9 @@ import {
 import { PORTAL_DEFINITIONS } from '../rbac/portals';
 import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { getHuaweiServiceStatuses } from '../cloud/huaweiAdapters';
+import { COUNTRY_OPTIONS, LANGUAGE_METADATA, getLanguagesForCountry, isSupportedCountry, isSupportedLanguage } from '../i18n/translations';
+import type { CountryCode, Language } from '../api/types';
+import { resizeProfilePhoto } from '../utils/imageUpload';
 import { useAuth, type DirectoryUser } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
 import { AppDialog } from '../components/AppDialog';
@@ -192,6 +196,9 @@ export function AdminPortalPage() {
   const [newOrg, setNewOrg] = useState('Kawempe Farm');
   const [newRole, setNewRole] = useState<RoleId>('farm_worker');
   const [newPassword, setNewPassword] = useState('flockora-demo');
+  const [newCountry, setNewCountry] = useState<CountryCode>('UG');
+  const [newLang, setNewLang] = useState<Language>('en');
+  const [newAvatar, setNewAvatar] = useState<string | undefined>(undefined);
   const [autoApprove, setAutoApprove] = useState(true);
 
   const [createRoleOpen, setCreateRoleOpen] = useState(false);
@@ -324,6 +331,9 @@ export function AdminPortalPage() {
       password: newPassword,
       requestedRoleId: newRole,
       organizationName: newOrg,
+      country: newCountry,
+      preferredLanguage: newLang,
+      avatarDataUrl: newAvatar,
     });
     if (!res.ok) {
       setFeedback(res);
@@ -338,6 +348,7 @@ export function AdminPortalPage() {
     setRegisterOpen(false);
     setNewName('');
     setNewEmail('');
+    setNewAvatar(undefined);
   };
 
   const handleCreateRole = (e: FormEvent<HTMLFormElement>) => {
@@ -632,9 +643,19 @@ export function AdminPortalPage() {
                       />
                     </td>
                     <td>
-                      <strong>{user.fullName}</strong>
-                      <br />
-                      <Caption1>{user.email}</Caption1>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <Avatar
+                          name={user.fullName}
+                          image={user.avatarDataUrl ? { src: user.avatarDataUrl } : undefined}
+                          size={32}
+                          color="brand"
+                        />
+                        <div>
+                          <strong>{user.fullName}</strong>
+                          <br />
+                          <Caption1>{user.email}</Caption1>
+                        </div>
+                      </div>
                     </td>
                     <td>
                       <strong>{user.organizationName ?? 'Unassigned org'}</strong>
@@ -1213,6 +1234,47 @@ export function AdminPortalPage() {
           </Field>
           <Field label="Organization / Farm name">
             <Input value={newOrg} onChange={(_, d) => setNewOrg(d.value)} />
+          </Field>
+          <Field label="Profile Photo (Optional)">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Avatar name={newName || 'New User'} image={newAvatar ? { src: newAvatar } : undefined} size={40} color="brand" />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void resizeProfilePhoto(file).then(setNewAvatar).catch(() => undefined);
+                }}
+              />
+            </div>
+          </Field>
+          <Field label="Country">
+            <Dropdown
+              value={COUNTRY_OPTIONS.find((c) => c.code === newCountry)?.name ?? 'Uganda'}
+              selectedOptions={[newCountry]}
+              onOptionSelect={(_, d) => {
+                if (isSupportedCountry(d.optionValue)) {
+                  setNewCountry(d.optionValue);
+                  const supported = getLanguagesForCountry(d.optionValue);
+                  if (!supported.includes(newLang)) setNewLang(supported[0]!);
+                }
+              }}
+            >
+              {COUNTRY_OPTIONS.map((c) => (
+                <Option key={c.code} value={c.code} text={c.name}>{c.name} ({c.languages.length} languages)</Option>
+              ))}
+            </Dropdown>
+          </Field>
+          <Field label={`Preferred Language (${getLanguagesForCountry(newCountry).map((l) => LANGUAGE_METADATA[l].label).join(', ')})`}>
+            <Dropdown
+              value={LANGUAGE_METADATA[newLang].label}
+              selectedOptions={[newLang]}
+              onOptionSelect={(_, d) => { if (isSupportedLanguage(d.optionValue)) setNewLang(d.optionValue); }}
+            >
+              {getLanguagesForCountry(newCountry).map((l) => (
+                <Option key={l} value={l} text={LANGUAGE_METADATA[l].label}>{LANGUAGE_METADATA[l].label}</Option>
+              ))}
+            </Dropdown>
           </Field>
           <Field label="Requested Stakeholder Role">
             <Dropdown

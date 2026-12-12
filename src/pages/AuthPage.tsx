@@ -1,4 +1,5 @@
 import {
+  Avatar,
   Badge,
   Body1,
   Button,
@@ -17,6 +18,8 @@ import {
   Title3,
 } from '@fluentui/react-components';
 import {
+  CameraRegular,
+  GlobeRegular,
   KeyResetRegular,
   LockClosedRegular,
   PersonAddRegular,
@@ -27,10 +30,20 @@ import {
 } from '@fluentui/react-icons';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import type { CountryCode, Language } from '../api/types';
+import {
+  COUNTRY_OPTIONS,
+  LANGUAGE_METADATA,
+  getLanguagesForCountry,
+  isSupportedCountry,
+  isSupportedLanguage,
+} from '../i18n/translations';
 import { ROLE_DEFINITIONS } from '../rbac/matrix';
 import { getPortalForRole } from '../rbac/portals';
 import type { RoleId } from '../rbac/types';
 import { useAuth } from '../state/AuthProvider';
+import { useFarm } from '../state/FarmProvider';
+import { resizeProfilePhoto } from '../utils/imageUpload';
 import { FormError, HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
 
 type AuthTab = 'signin' | 'signup' | 'recover';
@@ -51,21 +64,25 @@ export function AuthPage() {
     switchRole,
     registerAccount,
   } = useAuth();
+  const { state, dispatch } = useFarm();
   const navigate = useNavigate();
 
   const [authTab, setAuthTab] = useState<AuthTab>('signup');
 
   // Sign In state
-  const [loginEmail, setLoginEmail] = useState('joseph@kawempefarm.demo');
+  const [loginEmail, setLoginEmail] = useState('samuel@kawempefarm.demo');
   const [loginPassword, setLoginPassword] = useState('');
 
-  // Sign Up state
+  // Sign Up state (with user photo & country -> automatic language list)
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [organizationName, setOrganizationName] = useState('');
   const [requestedRoleId, setRequestedRoleId] = useState<RoleId>('farmer');
+  const [selectedCountry, setSelectedCountry] = useState<CountryCode>(state.settings.country ?? 'UG');
+  const [preferredLanguage, setPreferredLanguage] = useState<Language>(state.settings.language ?? 'en');
+  const [avatarPreview, setAvatarPreview] = useState<string | undefined>(undefined);
 
   // Recovery state
   const [recoverEmail, setRecoverEmail] = useState('');
@@ -75,6 +92,33 @@ export function AuthPage() {
   const [issuedDemoCode, setIssuedDemoCode] = useState<string | null>(null);
 
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const countryInfo = COUNTRY_OPTIONS.find((c) => c.code === selectedCountry) ?? COUNTRY_OPTIONS[0]!;
+  const countryLanguages = getLanguagesForCountry(selectedCountry);
+
+  const handleCountryChange = (nextCountry: CountryCode) => {
+    setSelectedCountry(nextCountry);
+    const langs = getLanguagesForCountry(nextCountry);
+    const nextLang = langs.includes(preferredLanguage) ? preferredLanguage : langs[0]!;
+    setPreferredLanguage(nextLang);
+    dispatch({ type: 'update-settings', settings: { country: nextCountry, language: nextLang } });
+  };
+
+  const handleLanguagePick = (nextLang: Language) => {
+    setPreferredLanguage(nextLang);
+    dispatch({ type: 'update-settings', settings: { country: selectedCountry, language: nextLang } });
+  };
+
+  const handlePhotoSelected = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const compressed = await resizeProfilePhoto(file);
+      setAvatarPreview(compressed);
+      setFeedback({ ok: true, message: `Photo "${file.name}" ready for your profile.` });
+    } catch (err) {
+      setFeedback({ ok: false, message: err instanceof Error ? err.message : 'Unable to process image.' });
+    }
+  };
 
   const handleSignIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -98,14 +142,19 @@ export function AuthPage() {
       password: password || undefined,
       requestedRoleId,
       organizationName,
+      country: selectedCountry,
+      preferredLanguage,
+      avatarDataUrl: avatarPreview,
     });
     setFeedback(result);
     if (result.ok) {
+      dispatch({ type: 'update-settings', settings: { country: selectedCountry, language: preferredLanguage } });
       setFullName('');
       setEmail('');
       setPassword('');
       setConfirmPassword('');
       setOrganizationName('');
+      setAvatarPreview(undefined);
     }
   };
 
@@ -148,9 +197,9 @@ export function AuthPage() {
   return (
     <div className="page-stack">
       <PageTitle
-        eyebrow="FLOCKORA · POULTRYGUARD IDENTITY & ACCESS"
+        eyebrow="FLOCKORA · IDENTITY, COUNTRY & ACCESS"
         title="Sign In, Sign Up & Account Recovery"
-        description="Create your stakeholder account, sign in securely, recover forgotten passwords, or switch across the 15 ecosystem roles."
+        description="Create your stakeholder account with your own profile photo, choose your country to activate its languages, or switch roles."
         action={
           actor ? (
             <Button appearance="secondary" icon={<SignOutRegular />} onClick={signOut}>
@@ -166,8 +215,10 @@ export function AuthPage() {
         description={
           actor
             ? `Active role: ${ROLE_DEFINITIONS[actor.activeRoleId].name} · Portal: ${getPortalForRole(actor.activeRoleId).title}.`
-            : 'Sign in to your account, register a new stakeholder profile, or recover an existing account.'
+            : 'Sign in to your account, register with your own photo and country languages, or recover an existing account.'
         }
+        statusLabel={actor ? ROLE_DEFINITIONS[actor.activeRoleId].name : 'Guest Access'}
+        statusDetail={countryInfo.name}
         primaryAction={
           actor ? (
             <Button appearance="primary" onClick={() => navigate(getPortalForRole(actor.activeRoleId).homeRoute)}>
@@ -252,8 +303,40 @@ export function AuthPage() {
             <form className="page-form" style={{ marginTop: 14 }} onSubmit={(e) => void handleRegister(e)}>
               <CardHeader
                 header={<SectionHeading title="Create Stakeholder Account" icon={<PersonAddRegular />} />}
-                description="New registrations enter Pending Approval status until verified by an Administrator."
+                description="Upload your photo, choose your country to reveal local languages, and submit for approval."
               />
+
+              {/* Profile Photo Picker */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12, background: '#f8fbf9' }}>
+                <Avatar
+                  name={fullName || 'New User'}
+                  image={avatarPreview ? { src: avatarPreview } : undefined}
+                  size={56}
+                  color="brand"
+                />
+                <div style={{ display: 'grid', gap: 4, flex: 1 }}>
+                  <strong style={{ fontSize: 13 }}>Profile Photo (Optional)</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12.5, fontWeight: 600, color: '#14532d' }}>
+                      <CameraRegular />
+                      <span>Upload photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        aria-label="Upload profile photo"
+                        style={{ display: 'none' }}
+                        onChange={(e) => void handlePhotoSelected(e.target.files?.[0] ?? null)}
+                      />
+                    </label>
+                    {avatarPreview ? (
+                      <Button size="small" appearance="subtle" onClick={() => setAvatarPreview(undefined)}>
+                        Remove
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
               <Field label="Full name" required>
                 <Input value={fullName} onChange={(_, d) => setFullName(d.value)} placeholder="e.g. Sarah Namazzi" />
               </Field>
@@ -263,6 +346,68 @@ export function AuthPage() {
               <Field label="Organization / Farm name">
                 <Input value={organizationName} onChange={(_, d) => setOrganizationName(d.value)} placeholder="Optional organization or farm" />
               </Field>
+
+              {/* Country -> Automatic Languages in that Country */}
+              <div className="filters-row">
+                <Field label="Which country are you from?" required>
+                  <Dropdown
+                    aria-label="Country of origin"
+                    value={countryInfo.name}
+                    selectedOptions={[selectedCountry]}
+                    onOptionSelect={(_, data) => {
+                      if (isSupportedCountry(data.optionValue)) {
+                        handleCountryChange(data.optionValue);
+                      }
+                    }}
+                  >
+                    {COUNTRY_OPTIONS.map((c) => (
+                      <Option key={c.code} value={c.code} text={c.name}>
+                        {c.name} ({c.languages.length} languages)
+                      </Option>
+                    ))}
+                  </Dropdown>
+                </Field>
+
+                <Field label="Preferred active language" required>
+                  <Dropdown
+                    aria-label="Preferred active language"
+                    value={LANGUAGE_METADATA[preferredLanguage].label}
+                    selectedOptions={[preferredLanguage]}
+                    onOptionSelect={(_, data) => {
+                      if (isSupportedLanguage(data.optionValue)) {
+                        handleLanguagePick(data.optionValue);
+                      }
+                    }}
+                  >
+                    {countryLanguages.map((code) => (
+                      <Option key={code} value={code} text={LANGUAGE_METADATA[code].label}>
+                        {LANGUAGE_METADATA[code].label} ({LANGUAGE_METADATA[code].nativeName})
+                      </Option>
+                    ))}
+                  </Dropdown>
+                </Field>
+              </div>
+
+              <div style={{ padding: '10px 12px', borderRadius: 10, background: '#eff7f1', border: '1px solid #cce3d3', display: 'grid', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: '#14532d' }}>
+                  <GlobeRegular />
+                  <span>Active languages detected in {countryInfo.name} ({countryLanguages.length}):</span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {countryLanguages.map((langCode) => (
+                    <Button
+                      key={langCode}
+                      size="small"
+                      type="button"
+                      appearance={preferredLanguage === langCode ? 'primary' : 'outline'}
+                      onClick={() => handleLanguagePick(langCode)}
+                    >
+                      {LANGUAGE_METADATA[langCode].label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
               <Field
                 label="Requested role"
                 required
@@ -316,7 +461,7 @@ export function AuthPage() {
               </MessageBar>
               <form className="page-form" onSubmit={(e) => void handleRequestRecovery(e)}>
                 <Field label="Registered email address" required>
-                  <Input type="email" value={recoverEmail} onChange={(_, d) => setRecoverEmail(d.value)} placeholder="joseph@kawempefarm.demo" />
+                  <Input type="email" value={recoverEmail} onChange={(_, d) => setRecoverEmail(d.value)} placeholder="samuel@kawempefarm.demo" />
                 </Field>
                 <Button type="submit" appearance="secondary" icon={<KeyResetRegular />}>
                   Send Recovery Code
@@ -362,6 +507,12 @@ export function AuthPage() {
               const isCurrent = actor?.userId === user.userId;
               return (
                 <Card key={user.userId} className="record-row">
+                  <Avatar
+                    name={user.fullName}
+                    image={user.avatarDataUrl ? { src: user.avatarDataUrl } : undefined}
+                    size={36}
+                    color="brand"
+                  />
                   <div className="record-row__main">
                     <div className="row-title">
                       <strong>{user.fullName}</strong>

@@ -118,7 +118,7 @@ describe('farmReducer', () => {
       type: 'review-vision-session',
       sessionId: 'cv-egg-101',
       reviewedCount: 120,
-      reviewer: 'Joseph Mukasa',
+      reviewer: 'Samuel Wasswa',
       reviewedAt: 'Today · 12:05',
       audit: makeAudit('Egg Vision count reviewed', '118 -> 120'),
     });

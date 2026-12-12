@@ -242,11 +242,13 @@ select:focus-visible,
   font-size: 15px;
 }
 
-.header-lang-dropdown {
-  min-width: 98px !important;
+.header-lang-dropdown,
+.header-country-dropdown {
+  min-width: 96px !important;
 }
 
-.header-lang-dropdown .fui-Dropdown__button {
+.header-lang-dropdown .fui-Dropdown__button,
+.header-country-dropdown .fui-Dropdown__button {
   border: 0 !important;
   min-height: 30px !important;
   padding-inline: 4px !important;

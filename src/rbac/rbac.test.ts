@@ -13,8 +13,8 @@ import type { ActorSession, RoleId } from './types';
 function makeActor(overrides: Partial<ActorSession> = {}): ActorSession {
   return {
     userId: 'user-farmer-1',
-    fullName: 'Joseph Mukasa',
-    email: 'joseph@kawempefarm.local',
+    fullName: 'Samuel Wasswa',
+    email: 'samuel@kawempefarm.local',
     status: 'active',
     approvedRoleIds: ['farmer'],
     activeRoleId: 'farmer',

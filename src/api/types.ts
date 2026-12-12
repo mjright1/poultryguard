@@ -1,5 +1,22 @@
-export type CountryCode = 'UG' | 'KE' | 'TZ' | 'RW';
-export type Language = 'en' | 'lg' | 'nyn' | 'ttj';
+export type CountryCode = 'UG' | 'KE' | 'TZ' | 'RW' | 'NG' | 'GH' | 'ET' | 'ZM';
+export type Language =
+  | 'en'
+  | 'lg'
+  | 'nyn'
+  | 'ttj'
+  | 'ach'
+  | 'xog'
+  | 'sw'
+  | 'ki'
+  | 'rw'
+  | 'fr'
+  | 'ha'
+  | 'yo'
+  | 'ig'
+  | 'tw'
+  | 'am'
+  | 'om'
+  | 'ny';
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type EggStatus = 'Reconciled' | 'Needs review';
 export type QueueStatus = 'Queued' | 'Synced' | 'Dismissed';

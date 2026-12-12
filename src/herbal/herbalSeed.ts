@@ -170,7 +170,7 @@ export const SEED_HERBAL_NETWORK: HerbalNetworkState = {
   farmerQuestions: [
     {
       id: 'herb-q-1',
-      farmerName: 'Joseph Mukasa (Kawempe Farm)',
+      farmerName: 'Samuel Wasswa (Kawempe Farm)',
       question: 'Can fresh Kigaji leaves be mixed straight into chick starter drinkers without drying?',
       herbRecordId: 'herb-aloe-vera',
       askedAt: 'Today · 09:05',

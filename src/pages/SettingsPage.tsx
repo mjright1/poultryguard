@@ -24,38 +24,47 @@ import {
 } from '@fluentui/react-icons';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import type { CountryCode, FarmSettings, Language, ThemePreference } from '../api/types';
+import type { FarmSettings } from '../api/types';
 import {
   COUNTRY_OPTIONS,
   LANGUAGE_METADATA,
   getLanguagesForCountry,
+  isSupportedCountry,
+  isSupportedLanguage,
   t,
 } from '../i18n/translations';
+import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
+import { resizeProfilePhoto } from '../utils/imageUpload';
 import { AppDialog } from '../components/AppDialog';
 import { HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
 
 type SettingsTab = 'regional' | 'preferences' | 'profile' | 'data';
 
-function isLanguage(value: string | undefined): value is Language {
-  return value === 'en' || value === 'lg' || value === 'nyn' || value === 'ttj';
-}
-
-function isCountry(value: string | undefined): value is CountryCode {
-  return value === 'UG' || value === 'KE' || value === 'TZ' || value === 'RW';
-}
-
-function isTheme(value: string | undefined): value is ThemePreference {
-  return value === 'light' || value === 'dark' || value === 'system';
-}
-
 export function SettingsPage() {
   const { state, dispatch } = useFarm();
+  const { actor, updateCurrentProfilePhoto } = useAuth();
   const language = state.settings.language;
   const [activeTab, setActiveTab] = useState<SettingsTab>('regional');
   const [draft, setDraft] = useState<FarmSettings>(state.settings);
   const [saved, setSaved] = useState(false);
+  const [photoMsg, setPhotoMsg] = useState('');
   const [resetOpen, setResetOpen] = useState(false);
+
+  const selectedCountry = draft.country ?? 'UG';
+  const countryInfo = COUNTRY_OPTIONS.find((c) => c.code === selectedCountry) ?? COUNTRY_OPTIONS[0]!;
+  const countryLanguages = getLanguagesForCountry(selectedCountry);
+
+  const handlePhotoUpload = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const dataUrl = await resizeProfilePhoto(file);
+      const outcome = updateCurrentProfilePhoto(dataUrl);
+      setPhotoMsg(outcome.message);
+    } catch (err) {
+      setPhotoMsg(err instanceof Error ? err.message : 'Unable to upload photo.');
+    }
+  };
 
   useEffect(() => setDraft(state.settings), [state.settings]);
 
@@ -97,8 +106,13 @@ export function SettingsPage() {
         secondaryAction={<Button appearance="secondary" icon={<ArrowResetRegular />} onClick={() => setActiveTab('data')}>Review local data</Button>}
       />
       <Card className="settings-profile-card">
-        <Avatar name={draft.profileName} size={48} color="brand" />
-        <div><Title3>{draft.profileName || 'Farm manager'}</Title3><Caption1>{draft.farmName} · Local browser profile</Caption1></div>
+        <Avatar
+          name={actor?.fullName ?? draft.profileName}
+          image={actor?.avatarDataUrl ? { src: actor.avatarDataUrl } : undefined}
+          size={48}
+          color="brand"
+        />
+        <div><Title3>{actor?.fullName ?? (draft.profileName || 'Farm manager')}</Title3><Caption1>{draft.farmName} · {countryInfo.name}</Caption1></div>
         <Badge appearance="tint" color="informative">{t(language, 'localOnly')}</Badge>
       </Card>
       <div className="content-grid content-grid--settings">
@@ -117,10 +131,10 @@ export function SettingsPage() {
             <div className="settings-form">
               <Field label={t(language, 'country')}>
                 <Dropdown
-                  value={COUNTRY_OPTIONS.find((c) => c.code === (draft.country ?? 'UG'))?.name ?? 'Uganda'}
-                  selectedOptions={[draft.country ?? 'UG']}
+                  value={countryInfo.name}
+                  selectedOptions={[selectedCountry]}
                   onOptionSelect={(_, data) => {
-                    if (isCountry(data.optionValue)) {
+                    if (isSupportedCountry(data.optionValue)) {
                       const supported = getLanguagesForCountry(data.optionValue);
                       const nextLang = supported.includes(draft.language) ? draft.language : supported[0]!;
                       updateDraft({ country: data.optionValue, language: nextLang });
@@ -128,21 +142,36 @@ export function SettingsPage() {
                   }}
                 >
                   {COUNTRY_OPTIONS.map((c) => (
-                    <Option key={c.code} value={c.code} text={c.name}>{c.name}</Option>
+                    <Option key={c.code} value={c.code} text={c.name}>{c.name} ({c.languages.length} languages)</Option>
                   ))}
                 </Dropdown>
               </Field>
+              <div style={{ padding: '10px 12px', borderRadius: 10, background: '#eff7f1', border: '1px solid #cce3d3', display: 'grid', gap: 6 }}>
+                <Caption1><strong>All languages in {countryInfo.name} ({countryLanguages.length}):</strong> click any language below to activate it immediately.</Caption1>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {countryLanguages.map((langCode) => (
+                    <Button
+                      key={langCode}
+                      size="small"
+                      appearance={draft.language === langCode ? 'primary' : 'outline'}
+                      onClick={() => updateDraft({ language: langCode })}
+                    >
+                      {LANGUAGE_METADATA[langCode].label} ({LANGUAGE_METADATA[langCode].nativeName})
+                    </Button>
+                  ))}
+                </div>
+              </div>
               <Field label={t(language, 'language')} hint={LANGUAGE_METADATA[draft.language].voiceSupportNote}>
                 <Dropdown
                   value={LANGUAGE_METADATA[draft.language].label}
                   selectedOptions={[draft.language]}
                   onOptionSelect={(_, data) => {
-                    if (isLanguage(data.optionValue)) updateDraft({ language: data.optionValue });
+                    if (isSupportedLanguage(data.optionValue)) updateDraft({ language: data.optionValue });
                   }}
                 >
-                  {getLanguagesForCountry(draft.country ?? 'UG').map((langCode) => (
+                  {countryLanguages.map((langCode) => (
                     <Option key={langCode} value={langCode} text={LANGUAGE_METADATA[langCode].label}>
-                      {LANGUAGE_METADATA[langCode].label}
+                      {LANGUAGE_METADATA[langCode].label} ({LANGUAGE_METADATA[langCode].nativeName})
                     </Option>
                   ))}
                 </Dropdown>
@@ -173,7 +202,7 @@ export function SettingsPage() {
               />
               <Field label={t(language, 'appTheme')} hint="The header toggle switches between light and dark. Device mode follows your system.">
                 <Dropdown value={draft.theme === 'system' ? t(language, 'themeSystem') : draft.theme === 'light' ? t(language, 'themeLight') : t(language, 'themeDark')} selectedOptions={[draft.theme]} onOptionSelect={(_, data) => {
-                  if (isTheme(data.optionValue)) updateDraft({ theme: data.optionValue });
+                  if (data.optionValue === 'light' || data.optionValue === 'dark' || data.optionValue === 'system') updateDraft({ theme: data.optionValue });
                 }}>
                   <Option value="system" text={t(language, 'themeSystem')}>{t(language, 'themeSystem')}</Option>
                   <Option value="light" text={t(language, 'themeLight')}>{t(language, 'themeLight')}</Option>
@@ -184,6 +213,31 @@ export function SettingsPage() {
           ) : null}
           {activeTab === 'profile' ? (
             <div className="settings-form">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12 }}>
+                <Avatar
+                  name={actor?.fullName ?? draft.profileName}
+                  image={actor?.avatarDataUrl ? { src: actor.avatarDataUrl } : undefined}
+                  size={56}
+                  color="brand"
+                />
+                <div style={{ display: 'grid', gap: 6 }}>
+                  <strong>Profile Photo</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      aria-label="Change profile photo"
+                      onChange={(e) => void handlePhotoUpload(e.target.files?.[0] ?? null)}
+                    />
+                    {actor?.avatarDataUrl ? (
+                      <Button size="small" appearance="subtle" onClick={() => setPhotoMsg(updateCurrentProfilePhoto(undefined).message)}>
+                        Remove photo
+                      </Button>
+                    ) : null}
+                  </div>
+                  {photoMsg ? <Caption1>{photoMsg}</Caption1> : null}
+                </div>
+              </div>
               <Field label="Farm manager name" required validationState={draft.profileName.trim() ? 'none' : 'warning'} validationMessage="Enter a local display name.">
                 <Input value={draft.profileName} onChange={(_, data) => updateDraft({ profileName: data.value })} />
               </Field>
@@ -210,7 +264,7 @@ export function SettingsPage() {
         </Card>
         <Card className="settings-aside content-card">
           <CardHeader header={<SectionHeading title="Your workspace, your control" icon={<ShieldCheckmarkRegular />} />} description="FLOCKORA operations workspace" />
-          <div className="setting-feature"><GlobeRegular /><div><strong>{t(language, 'language')}</strong><Caption1>English, Luganda, Runyankole, and Rutooro</Caption1></div></div>
+          <div className="setting-feature"><GlobeRegular /><div><strong>{t(language, 'language')}</strong><Caption1>{countryInfo.note}</Caption1></div></div>
           <div className="setting-feature"><SettingsRegular /><div><strong>Appearance</strong><Caption1>Light, dark, and device-preference themes</Caption1></div></div>
           <div className="setting-feature"><ShieldCheckmarkRegular /><div><strong>Local persistence</strong><Caption1>No network or provider integration. Reset anytime from Local data.</Caption1></div></div>
           <div className="notice-card notice-card--info"><Body1>This workspace stores your operational records on this device. Keep a separate production backup before expanding use.</Body1></div>

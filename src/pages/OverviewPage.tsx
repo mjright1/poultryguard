@@ -18,6 +18,7 @@ import {
 } from '@fluentui/react-icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import type { CountryCode, Language } from '../api/types';
 import { fetchLiveWeather, readCachedWeather, type LiveWeatherSnapshot, type WeatherIconKind } from '../api/weatherClient';
 import {
   HeroPanel,
@@ -29,8 +30,7 @@ import { GroupedDualBarChart, type DualBarPoint } from '../components/VisualChar
 import { calculateTrustScore } from '../finance/agriCredit';
 import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
 import { SEED_CONNECT_STATE } from '../connect/connectSeed';
-import { LANGUAGE_METADATA } from '../i18n/translations';
-import type { Language } from '../api/types';
+import { LANGUAGE_METADATA, getLanguagesForCountry } from '../i18n/translations';
 import { ROLE_DEFINITIONS } from '../rbac/matrix';
 import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
@@ -143,13 +143,6 @@ function UgandaFlagMini() {
     </span>
   );
 }
-
-const QUICK_LANGS: Array<{ code: Language; label: string }> = [
-  { code: 'en', label: 'English' },
-  { code: 'lg', label: 'Luganda' },
-  { code: 'nyn', label: 'Runyankole' },
-  { code: 'ttj', label: 'Rutooro' },
-];
 
 export function OverviewPage() {
   const { state, dispatch } = useFarm();
@@ -428,19 +421,19 @@ export function OverviewPage() {
                 </Button>
               </div>
               <div className="feature-lang-stack" aria-label="Supported LocalVoice languages">
-                {QUICK_LANGS.map((lang) => (
+                {getLanguagesForCountry((state.settings.country ?? 'UG') as CountryCode).slice(0, 4).map((langCode: Language) => (
                   <button
-                    key={lang.code}
+                    key={langCode}
                     type="button"
-                    className={state.settings.language === lang.code ? 'feature-lang-pill feature-lang-pill--active' : 'feature-lang-pill'}
+                    className={state.settings.language === langCode ? 'feature-lang-pill feature-lang-pill--active' : 'feature-lang-pill'}
                     onClick={() => {
-                      dispatch({ type: 'update-settings', settings: { language: lang.code } });
+                      dispatch({ type: 'update-settings', settings: { language: langCode } });
                       navigate('/localvoice');
                     }}
-                    title={`Switch to ${LANGUAGE_METADATA[lang.code].label}`}
+                    title={`Switch to ${LANGUAGE_METADATA[langCode].label}`}
                   >
                     <UgandaFlagMini />
-                    <span>{lang.label}</span>
+                    <span>{LANGUAGE_METADATA[langCode].label}</span>
                   </button>
                 ))}
               </div>

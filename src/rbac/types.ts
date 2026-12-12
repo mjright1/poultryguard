@@ -103,6 +103,9 @@ export interface ActorSession {
   organizationName?: string;
   ownedFarmIds: string[];
   assignedFarmIds: string[];
+  avatarDataUrl?: string;
+  country?: string;
+  preferredLanguage?: string;
   /** Indicates whether this session is a local demo profile vs backend-verified JWT */
   sessionSource: 'local-rbac-demo' | 'backend-jwt';
 }

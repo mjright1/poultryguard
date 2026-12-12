@@ -26,9 +26,10 @@ describe('Centralized LocalVoice translations and herbal filtering', () => {
     expect(resolved.text).toContain('Only English provided');
   });
 
-  it('maps country selection to supported languages and covers all 11 LocalVoice topics', () => {
-    expect(getLanguagesForCountry('UG')).toEqual(['en', 'lg', 'nyn', 'ttj']);
-    expect(getLanguagesForCountry('KE')).toEqual(['en']);
+  it('maps country selection to all languages in that country and covers all 11 LocalVoice topics', () => {
+    expect(getLanguagesForCountry('UG')).toEqual(['en', 'lg', 'nyn', 'ttj', 'ach', 'xog', 'sw']);
+    expect(getLanguagesForCountry('KE')).toEqual(['en', 'sw', 'ki']);
+    expect(getLanguagesForCountry('RW')).toEqual(['rw', 'en', 'fr', 'sw']);
     expect(LOCALVOICE_TOPICS).toHaveLength(11);
   });
 

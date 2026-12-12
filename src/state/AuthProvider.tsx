@@ -41,6 +41,9 @@ export interface DirectoryUser {
   organizationName?: string;
   ownedFarmIds: string[];
   assignedFarmIds: string[];
+  avatarDataUrl?: string;
+  country?: string;
+  preferredLanguage?: string;
   createdAt: string;
 }
 
@@ -79,9 +82,9 @@ const STORAGE_KEY = 'flockora-rbac-v1';
 
 const SEED_USERS: DirectoryUser[] = [
   {
-    userId: 'user-farmer-joseph',
-    fullName: 'Joseph Mukasa',
-    email: 'joseph@kawempefarm.demo',
+    userId: 'user-farmer-samuel',
+    fullName: 'Samuel Wasswa',
+    email: 'samuel@kawempefarm.demo',
     status: 'active',
     approvedRoleIds: ['farmer', 'herbal_team_member', 'farm_manager'],
     activeRoleId: 'farmer',
@@ -89,6 +92,8 @@ const SEED_USERS: DirectoryUser[] = [
     organizationName: 'Kawempe Farm (Demo)',
     ownedFarmIds: ['farm-kawempe-1'],
     assignedFarmIds: ['farm-kawempe-1'],
+    country: 'UG',
+    preferredLanguage: 'en',
     createdAt: '2026-12-01',
   },
   {
@@ -304,7 +309,7 @@ const SEED_AUDIT: SecurityAuditEvent[] = [
 
 function createSeedRbacState(): StoredRbacState {
   return {
-    currentUserId: 'user-farmer-joseph',
+    currentUserId: 'user-farmer-samuel',
     users: structuredClone(SEED_USERS),
     securityAudit: structuredClone(SEED_AUDIT),
     permissionOverrides: {},
@@ -318,9 +323,25 @@ function loadRbacState(): StoredRbacState {
     if (!raw) return createSeedRbacState();
     const parsed = JSON.parse(raw) as Partial<StoredRbacState>;
     if (Array.isArray(parsed.users) && Array.isArray(parsed.securityAudit)) {
+      const migratedUsers = parsed.users.map((u) =>
+        u.userId === 'user-farmer-joseph' || u.email === 'joseph@kawempefarm.demo'
+          ? {
+              ...u,
+              userId: 'user-farmer-samuel',
+              fullName: u.fullName === 'Joseph Mukasa' ? 'Samuel Wasswa' : u.fullName,
+              email: u.email === 'joseph@kawempefarm.demo' ? 'samuel@kawempefarm.demo' : u.email,
+            }
+          : u,
+      );
+      const nextCurrentId =
+        parsed.currentUserId === 'user-farmer-joseph'
+          ? 'user-farmer-samuel'
+          : typeof parsed.currentUserId === 'string' || parsed.currentUserId === null
+            ? parsed.currentUserId
+            : 'user-farmer-samuel';
       return {
-        currentUserId: typeof parsed.currentUserId === 'string' || parsed.currentUserId === null ? parsed.currentUserId : 'user-farmer-joseph',
-        users: parsed.users,
+        currentUserId: nextCurrentId,
+        users: migratedUsers,
         securityAudit: parsed.securityAudit,
         permissionOverrides: parsed.permissionOverrides ?? {},
         customRoles: Array.isArray(parsed.customRoles) ? parsed.customRoles : [],
@@ -345,6 +366,9 @@ function toActorSession(user: DirectoryUser | null): ActorSession | null {
     organizationName: user.organizationName,
     ownedFarmIds: user.ownedFarmIds,
     assignedFarmIds: user.assignedFarmIds,
+    avatarDataUrl: user.avatarDataUrl,
+    country: user.country,
+    preferredLanguage: user.preferredLanguage,
     sessionSource: 'local-rbac-demo',
   };
 }
@@ -359,6 +383,9 @@ export interface RegisterRequest {
   password?: string;
   requestedRoleId: RoleId;
   organizationName?: string;
+  country?: string;
+  preferredLanguage?: string;
+  avatarDataUrl?: string;
 }
 
 export interface ActionOutcome {
@@ -395,6 +422,7 @@ interface AuthContextValue {
   toggleRolePermission: (roleId: RoleId, resource: ResourceDomain, action: PermissionAction, enabled: boolean) => ActionOutcome;
   resetPermissionOverrides: () => ActionOutcome;
   createCustomRole: (name: string, baseRoleId: RoleId, description: string) => ActionOutcome;
+  updateCurrentProfilePhoto: (avatarDataUrl: string | undefined) => ActionOutcome;
   recordAuditEvent: (action: string, resource: string, decision: 'allow' | 'deny' | 'info', detail: string) => void;
   resetRbacDemo: () => void;
 }
@@ -754,6 +782,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
         requestedRoleId: input.requestedRoleId,
         activeRoleId: input.requestedRoleId,
         organizationName: input.organizationName?.trim() || undefined,
+        avatarDataUrl: input.avatarDataUrl,
+        country: input.country,
+        preferredLanguage: input.preferredLanguage,
         ownedFarmIds: [],
         assignedFarmIds: [],
         createdAt: new Date().toISOString().slice(0, 10),
@@ -989,6 +1020,26 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [actor, appendAudit],
   );
 
+  const updateCurrentProfilePhoto = useCallback(
+    (avatarDataUrl: string | undefined): ActionOutcome => {
+      if (!actor) return { ok: false, message: 'Sign in first to update your profile photo.' };
+      setRbacState((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.userId === actor.userId ? { ...u, avatarDataUrl } : u)),
+        securityAudit: appendAudit(
+          prev.securityAudit,
+          actor,
+          avatarDataUrl ? 'Profile photo updated' : 'Profile photo removed',
+          'auth',
+          'allow',
+          `${actor.fullName} updated account avatar.`,
+        ),
+      }));
+      return { ok: true, message: avatarDataUrl ? 'Profile photo saved.' : 'Profile photo removed.' };
+    },
+    [actor, appendAudit],
+  );
+
   const resetRbacDemo = useCallback(() => {
     window.localStorage.removeItem(STORAGE_KEY);
     setRbacState(createSeedRbacState());
@@ -1017,6 +1068,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       toggleRolePermission,
       resetPermissionOverrides,
       createCustomRole,
+      updateCurrentProfilePhoto,
       recordAuditEvent,
       resetRbacDemo,
     }),
@@ -1042,6 +1094,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       toggleRolePermission,
       resetPermissionOverrides,
       createCustomRole,
+      updateCurrentProfilePhoto,
       recordAuditEvent,
       resetRbacDemo,
     ],

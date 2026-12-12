@@ -35,6 +35,8 @@ import {
   COUNTRY_OPTIONS,
   LANGUAGE_METADATA,
   getLanguagesForCountry,
+  isSupportedCountry,
+  isSupportedLanguage,
   resolveLocalizedText,
   t,
 } from '../i18n/translations';
@@ -215,13 +217,13 @@ export function LocalVoicePage() {
               value={COUNTRY_OPTIONS.find((c) => c.code === country)?.name ?? 'Uganda'}
               selectedOptions={[country]}
               onOptionSelect={(_, d) => {
-                if (d.optionValue === 'UG' || d.optionValue === 'KE' || d.optionValue === 'TZ' || d.optionValue === 'RW') {
+                if (isSupportedCountry(d.optionValue)) {
                   handleCountryChange(d.optionValue);
                 }
               }}
             >
               {COUNTRY_OPTIONS.map((c) => (
-                <Option key={c.code} value={c.code} text={c.name}>{c.name}</Option>
+                <Option key={c.code} value={c.code} text={c.name}>{c.name} ({c.languages.length} languages)</Option>
               ))}
             </Dropdown>
           </Field>
@@ -230,18 +232,31 @@ export function LocalVoicePage() {
               value={langMeta.label}
               selectedOptions={[language]}
               onOptionSelect={(_, d) => {
-                if (d.optionValue === 'en' || d.optionValue === 'lg' || d.optionValue === 'nyn' || d.optionValue === 'ttj') {
+                if (isSupportedLanguage(d.optionValue)) {
                   handleLanguageChange(d.optionValue);
                 }
               }}
             >
               {availableLanguages.map((langCode) => (
                 <Option key={langCode} value={langCode} text={LANGUAGE_METADATA[langCode].label}>
-                  {LANGUAGE_METADATA[langCode].label}
+                  {LANGUAGE_METADATA[langCode].label} ({LANGUAGE_METADATA[langCode].nativeName})
                 </Option>
               ))}
             </Dropdown>
           </Field>
+        </div>
+        <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+          <Caption1><strong>All languages in {COUNTRY_OPTIONS.find((c) => c.code === country)?.name}:</strong></Caption1>
+          {availableLanguages.map((langCode) => (
+            <Button
+              key={langCode}
+              size="small"
+              appearance={language === langCode ? 'primary' : 'outline'}
+              onClick={() => handleLanguageChange(langCode)}
+            >
+              {LANGUAGE_METADATA[langCode].label}
+            </Button>
+          ))}
         </div>
       </Card>
 
@@ -274,17 +289,20 @@ export function LocalVoicePage() {
             <form className="page-form" onSubmit={(e) => void handleAsk(e)}>
               <Field label="Topic">
                 <Dropdown
-                  value={LOCALVOICE_TOPICS.find((item) => item.id === topic)?.labels[language] ?? ''}
+                  value={resolveLocalizedText(language, LOCALVOICE_TOPICS.find((item) => item.id === topic)?.labels ?? {}).text}
                   selectedOptions={[topic]}
                   onOptionSelect={(_, d) => {
                     if (d.optionValue) setTopic(d.optionValue as LocalVoiceTopic);
                   }}
                 >
-                  {LOCALVOICE_TOPICS.map((item) => (
-                    <Option key={item.id} value={item.id} text={item.labels[language]}>
-                      {item.labels[language]}
-                    </Option>
-                  ))}
+                  {LOCALVOICE_TOPICS.map((item) => {
+                    const labelText = resolveLocalizedText(language, item.labels).text;
+                    return (
+                      <Option key={item.id} value={item.id} text={labelText}>
+                        {labelText}
+                      </Option>
+                    );
+                  })}
                 </Dropdown>
               </Field>
               <Field label={t(language, 'askQuestion')} required>

@@ -27,7 +27,7 @@ describe('FLOCKORA Agri-Credit, Biological Collateral & Closed-Loop Vouchers', (
       application: {
         id: 'AGRI-APP-1',
         certificateId: cert.id,
-        farmerName: 'Joseph Mukasa',
+        farmerName: 'Samuel Wasswa',
         farmName: 'Kawempe Farm',
         institutionName: 'Green Acre SACCO',
         requestedAmountUgx: 200000,
@@ -49,7 +49,7 @@ describe('FLOCKORA Agri-Credit, Biological Collateral & Closed-Loop Vouchers', (
         id: 'VOUCH-1',
         applicationId: 'AGRI-APP-1',
         issuerInstitution: 'Green Acre SACCO',
-        recipientFarmer: 'Joseph Mukasa',
+        recipientFarmer: 'Samuel Wasswa',
         allowedSupplierCategories: ['feed_input', 'day_old_chicks'],
         totalAmountUgx: 200000,
         remainingAmountUgx: 200000,

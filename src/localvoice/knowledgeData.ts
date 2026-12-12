@@ -13,18 +13,18 @@ export type LocalVoiceTopic =
   | 'market_preparation'
   | 'record_keeping';
 
-export const LOCALVOICE_TOPICS: { id: LocalVoiceTopic; labels: Record<Language, string> }[] = [
-  { id: 'feeding', labels: { en: 'Feeding & nutrition', lg: 'Okuliisa n’ebiriisa', nyn: 'Okuriisa n’ebiriisa', ttj: 'Okuliisa n’ebiriisa' } },
-  { id: 'brooding', labels: { en: 'Brooding', lg: 'Okubikka obwana bw’enkoko', nyn: 'Okukuuma obwana bw’enkoko', ttj: 'Okulinda obwana bw’enkoko' } },
-  { id: 'housing', labels: { en: 'Housing', lg: 'Amayumba g’enkoko', nyn: 'Enju z’enkoko', ttj: 'Enju z’enkoko' } },
-  { id: 'vaccination', labels: { en: 'Vaccination', lg: 'Okugema enkoko', nyn: 'Okugema enkoko', ttj: 'Okugema enkoko' } },
-  { id: 'biosecurity', labels: { en: 'Biosecurity', lg: 'Okukuuma obuyonjo n’obulabe', nyn: 'Okutangira endwara aha faamu', ttj: 'Okutangira endwara aha faamu' } },
-  { id: 'poultry_health', labels: { en: 'Poultry health', lg: 'Obulamu bw’enkoko', nyn: 'Obuzima bw’enkoko', ttj: 'Obwomeezi bw’enkoko' } },
-  { id: 'egg_production', labels: { en: 'Egg production', lg: 'Okubiika amagi', nyn: 'Okutega amagi', ttj: 'Okutega amahuli' } },
-  { id: 'broiler_production', labels: { en: 'Broiler production', lg: 'Okulunda enkoko z’ennyama', nyn: 'Okuriisa enkoko z’enyama', ttj: 'Okulinda enkoko z’enyama' } },
-  { id: 'farm_management', labels: { en: 'Farm management', lg: 'Okuddukanya faamu', nyn: 'Okutebeekanisa faamu', ttj: 'Okuddukanya faamu' } },
-  { id: 'market_preparation', labels: { en: 'Market preparation', lg: 'Okuteekateeka akatale', nyn: 'Okutebeekanisa akatale', ttj: 'Okutekaniza akatale' } },
-  { id: 'record_keeping', labels: { en: 'Record keeping', lg: 'Okukwata ebiwandiiko', nyn: 'Okubika ebihandiikirwe', ttj: 'Okubika ebihandiiko' } },
+export const LOCALVOICE_TOPICS: { id: LocalVoiceTopic; labels: Partial<Record<Language, string>> }[] = [
+  { id: 'feeding', labels: { en: 'Feeding & nutrition', lg: 'Okuliisa n’ebiriisa', nyn: 'Okuriisa n’ebiriisa', ttj: 'Okuliisa n’ebiriisa', sw: 'Lishe na Chakula', rw: 'Imirire y’Inkoko', fr: 'Alimentation & nutrition' } },
+  { id: 'brooding', labels: { en: 'Brooding', lg: 'Okubikka obwana bw’enkoko', nyn: 'Okukuuma obwana bw’enkoko', ttj: 'Okulinda obwana bw’enkoko', sw: 'Uleaji wa Vifaranga', rw: 'Kurera Imishwi', fr: 'Démarrage des poussins' } },
+  { id: 'housing', labels: { en: 'Housing', lg: 'Amayumba g’enkoko', nyn: 'Enju z’enkoko', ttj: 'Enju z’enkoko', sw: 'Mabanda ya Kuku', rw: 'Inzu z’Inkoko', fr: 'Logement & Poulaillers' } },
+  { id: 'vaccination', labels: { en: 'Vaccination', lg: 'Okugema enkoko', nyn: 'Okugema enkoko', ttj: 'Okugema enkoko', sw: 'Chanjo ya Kuku', rw: 'Gukingira Inkoko', fr: 'Vaccination' } },
+  { id: 'biosecurity', labels: { en: 'Biosecurity', lg: 'Okukuuma obuyonjo n’obulabe', nyn: 'Okutangira endwara aha faamu', ttj: 'Okutangira endwara aha faamu', sw: 'Usalama wa Kibaolojia', rw: 'Isuku n’Ubwirinzi', fr: 'Biosécurité' } },
+  { id: 'poultry_health', labels: { en: 'Poultry health', lg: 'Obulamu bw’enkoko', nyn: 'Obuzima bw’enkoko', ttj: 'Obwomeezi bw’enkoko', sw: 'Afya ya Kuku', rw: 'Ubuzima bw’Inkoko', fr: 'Santé avicole' } },
+  { id: 'egg_production', labels: { en: 'Egg production', lg: 'Okubiika amagi', nyn: 'Okutega amagi', ttj: 'Okutega amahuli', sw: 'Uzalishaji wa Mayai', rw: 'Umusaruro w’Amagi', fr: 'Production d’œufs' } },
+  { id: 'broiler_production', labels: { en: 'Broiler production', lg: 'Okulunda enkoko z’ennyama', nyn: 'Okuriisa enkoko z’enyama', ttj: 'Okulinda enkoko z’enyama', sw: 'Ufugaji wa Kuku wa Nyama', rw: 'Ubworozi bw’Inkoko z’Inyama', fr: 'Poulets de chair' } },
+  { id: 'farm_management', labels: { en: 'Farm management', lg: 'Okuddukanya faamu', nyn: 'Okutebeekanisa faamu', ttj: 'Okuddukanya faamu', sw: 'Usimamizi wa Shamba', rw: 'Imicungire y’Ubworozi', fr: 'Gestion d’élevage' } },
+  { id: 'market_preparation', labels: { en: 'Market preparation', lg: 'Okuteekateeka akatale', nyn: 'Okutebeekanisa akatale', ttj: 'Okutekaniza akatale', sw: 'Maandalizi ya Soko', rw: 'Gutegura Isoko', fr: 'Préparation au marché' } },
+  { id: 'record_keeping', labels: { en: 'Record keeping', lg: 'Okukwata ebiwandiiko', nyn: 'Okubika ebihandiikirwe', ttj: 'Okubika ebihandiiko', sw: 'Utunzaji wa Kumbukumbu', rw: 'Kwandika Amakuru', fr: 'Tenue des registres' } },
 ];
 
 export interface EducationalPack {

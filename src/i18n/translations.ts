@@ -19,26 +19,50 @@ export const COUNTRY_OPTIONS: CountryOption[] = [
   {
     code: 'UG',
     name: 'Uganda',
-    languages: ['en', 'lg', 'nyn', 'ttj'],
-    note: 'Supports English, Luganda, Runyankole, and Rutooro.',
+    languages: ['en', 'lg', 'nyn', 'ttj', 'ach', 'xog', 'sw'],
+    note: 'Languages spoken: English, Luganda, Runyankole, Rutooro, Acholi, Lusoga, Kiswahili.',
   },
   {
     code: 'KE',
     name: 'Kenya',
-    languages: ['en'],
-    note: 'English active; Swahili planned in future expansion.',
+    languages: ['en', 'sw', 'ki'],
+    note: 'Languages spoken: English, Kiswahili, Gĩkũyũ (Kikuyu).',
   },
   {
     code: 'TZ',
     name: 'Tanzania',
-    languages: ['en'],
-    note: 'English active; Swahili planned in future expansion.',
+    languages: ['sw', 'en'],
+    note: 'Languages spoken: Kiswahili, English.',
   },
   {
     code: 'RW',
     name: 'Rwanda',
-    languages: ['en'],
-    note: 'English active; Kinyarwanda planned in future expansion.',
+    languages: ['rw', 'en', 'fr', 'sw'],
+    note: 'Languages spoken: Kinyarwanda, English, Français, Kiswahili.',
+  },
+  {
+    code: 'NG',
+    name: 'Nigeria',
+    languages: ['en', 'ha', 'yo', 'ig'],
+    note: 'Languages spoken: English, Hausa, Yoruba, Igbo.',
+  },
+  {
+    code: 'GH',
+    name: 'Ghana',
+    languages: ['en', 'tw'],
+    note: 'Languages spoken: English, Twi (Akan).',
+  },
+  {
+    code: 'ET',
+    name: 'Ethiopia',
+    languages: ['am', 'om', 'en'],
+    note: 'Languages spoken: Amharic, Afaan Oromo, English.',
+  },
+  {
+    code: 'ZM',
+    name: 'Zambia',
+    languages: ['en', 'ny'],
+    note: 'Languages spoken: English, Chinyanja.',
   },
 ];
 
@@ -48,30 +72,131 @@ export const LANGUAGE_METADATA: Record<Language, LanguageMetadata> = {
     label: 'English',
     nativeName: 'English',
     speechLocale: 'en-UG',
-    voiceSupportNote: 'Browser Web Speech voice input/output supported where available.',
+    voiceSupportNote: 'Browser Web Speech voice input/output supported.',
   },
   lg: {
     code: 'lg',
     label: 'Luganda',
     nativeName: 'Luganda',
     speechLocale: null,
-    voiceSupportNote: 'Text interaction fully supported; browser speech recognition/synthesis varies by device.',
+    voiceSupportNote: 'Active UI & LocalVoice text support; offline library supported.',
   },
   nyn: {
     code: 'nyn',
     label: 'Runyankole',
     nativeName: 'Runyankole',
     speechLocale: null,
-    voiceSupportNote: 'Text interaction fully supported; browser speech synthesis not standard for Runyankole.',
+    voiceSupportNote: 'Active UI & LocalVoice text support; offline library supported.',
   },
   ttj: {
     code: 'ttj',
     label: 'Rutooro',
     nativeName: 'Rutooro',
     speechLocale: null,
-    voiceSupportNote: 'Text interaction fully supported; browser speech synthesis not standard for Rutooro.',
+    voiceSupportNote: 'Active UI & LocalVoice text support; offline library supported.',
+  },
+  ach: {
+    code: 'ach',
+    label: 'Acholi (Luo)',
+    nativeName: 'Leb Lango / Acholi',
+    speechLocale: null,
+    voiceSupportNote: 'Active UI & poultry guidance support.',
+  },
+  xog: {
+    code: 'xog',
+    label: 'Lusoga',
+    nativeName: 'Olusoga',
+    speechLocale: null,
+    voiceSupportNote: 'Active UI & poultry guidance support.',
+  },
+  sw: {
+    code: 'sw',
+    label: 'Kiswahili',
+    nativeName: 'Kiswahili',
+    speechLocale: 'sw-KE',
+    voiceSupportNote: 'Active UI & Swahili voice/text support where available.',
+  },
+  ki: {
+    code: 'ki',
+    label: 'Gĩkũyũ (Kikuyu)',
+    nativeName: 'Gĩkũyũ',
+    speechLocale: null,
+    voiceSupportNote: 'Active UI & poultry terminology support.',
+  },
+  rw: {
+    code: 'rw',
+    label: 'Kinyarwanda',
+    nativeName: 'Ikinyarwanda',
+    speechLocale: null,
+    voiceSupportNote: 'Active UI & poultry terminology support.',
+  },
+  fr: {
+    code: 'fr',
+    label: 'Français',
+    nativeName: 'Français',
+    speechLocale: 'fr-FR',
+    voiceSupportNote: 'Active French UI & Web Speech support.',
+  },
+  ha: {
+    code: 'ha',
+    label: 'Hausa',
+    nativeName: 'Hausa',
+    speechLocale: null,
+    voiceSupportNote: 'Active UI & poultry terminology support.',
+  },
+  yo: {
+    code: 'yo',
+    label: 'Yoruba',
+    nativeName: 'Èdè Yorùbá',
+    speechLocale: null,
+    voiceSupportNote: 'Active UI & poultry terminology support.',
+  },
+  ig: {
+    code: 'ig',
+    label: 'Igbo',
+    nativeName: 'Asụsụ Igbo',
+    speechLocale: null,
+    voiceSupportNote: 'Active UI & poultry terminology support.',
+  },
+  tw: {
+    code: 'tw',
+    label: 'Twi (Akan)',
+    nativeName: 'Twi',
+    speechLocale: null,
+    voiceSupportNote: 'Active UI & poultry terminology support.',
+  },
+  am: {
+    code: 'am',
+    label: 'Amharic (አማርኛ)',
+    nativeName: 'አማርኛ',
+    speechLocale: null,
+    voiceSupportNote: 'Active UI & poultry terminology support.',
+  },
+  om: {
+    code: 'om',
+    label: 'Afaan Oromo',
+    nativeName: 'Afaan Oromo',
+    speechLocale: null,
+    voiceSupportNote: 'Active UI & poultry terminology support.',
+  },
+  ny: {
+    code: 'ny',
+    label: 'Chinyanja',
+    nativeName: 'Chichewa / Chinyanja',
+    speechLocale: null,
+    voiceSupportNote: 'Active UI & poultry terminology support.',
   },
 };
+
+export const ALL_ACTIVE_LANGUAGES = Object.keys(LANGUAGE_METADATA) as Language[];
+
+export function isSupportedLanguage(value: unknown): value is Language {
+  return typeof value === 'string' && value in LANGUAGE_METADATA;
+}
+
+export function isSupportedCountry(value: unknown): value is CountryCode {
+  return typeof value === 'string' && COUNTRY_OPTIONS.some((c) => c.code === value);
+}
 
 export type TranslationKey =
   | 'overview' | 'flocks' | 'eggs' | 'predict' | 'traceability' | 'partners' | 'sync' | 'settings'
@@ -295,7 +420,111 @@ const ttj: TranslationSet = {
   syncWarningInstruction: 'Ebihandiiko aha kyuma tibirukunagwa okutuma kwaba kulemere; gonjoora obutaikirizana otakatumire.',
 };
 
-export const translations: Record<Language, TranslationSet> = { en, lg, nyn, ttj };
+function buildRegionalSet(overrides: Partial<TranslationSet>): TranslationSet {
+  return { ...en, ...overrides };
+}
+
+const sw: TranslationSet = buildRegionalSet({
+  overview: 'Muhtasari', flocks: 'Makundi ya Kuku', eggs: 'Daftari la Mayai', predict: 'Utabiri wa Kundi',
+  traceability: 'Ufuatiliaji', partners: 'FLOCKORA Connect', sync: 'Usawazishaji', settings: 'Mipangilio',
+  houses: 'Mabanda ya Kuku', alerts: 'Tahadhari', farmGeo: 'Ramani ya Shamba', weather: 'Hali ya Hewa',
+  reports: 'Ripoti', analytics: 'Takwimu', market: 'Soko la Kuku', knowledge: 'Kituo cha Elimu',
+  cooperative: 'Ushirika', sensors: 'Vifaa & Sensa', finance: 'Fedha & Mikopo', admin: 'Utawala',
+  goodMorning: 'Habari za asubuhi', overviewSubtitle: 'Muonekano wazi wa shughuli za shamba leo.',
+  todayAtFarm: 'LEO SHAMBANI KWAKO', activeFlocks: 'Makundi Hai', todaysEggs: 'Mayai ya Leo',
+  feedRemaining: 'Chakula Kilichobaki', openTasks: 'Kazi Wazi', addFlock: 'Ongeza Kundi',
+  recordCollection: 'Rekodi Mayai', viewAllFlocks: 'Tazama Makundi Yote', country: 'Nchi',
+  language: 'Lugha', units: 'Vipimo', notifications: 'Arifa', offlineMode: 'Hali ya Nje ya Mtandao',
+  profile: 'Wasifu wa Shamba', saveSettings: 'Hifadhi Mipangilio', systemStatus: 'Mifumo yote iko tayari',
+  localVoice: 'LocalVoice (Msaidizi wa Sauti)', localVoiceSubtitle: 'Mwongozo wa ufugaji kuku kwa lugha nyingi na maktaba ya nje ya mtandao.',
+  submitQuestion: 'Uliza LocalVoice', vetDisclaimer: 'LocalVoice na taarifa za mitishamba ni kwa elimu tu na hazichukui nafasi ya daktari wa mifugo.',
+});
+
+const rw: TranslationSet = buildRegionalSet({
+  overview: 'Incamake', flocks: 'Imikumbi y’Inkoko', eggs: 'Igitabo cy’Amagi', predict: 'Iteganyamikorere',
+  traceability: 'Ikurikirana', partners: 'Abafatanyabikorwa', sync: 'Guhuza Amakuru', settings: 'Igenamiterere',
+  houses: 'Inzu z’Inkoko', alerts: 'Imenyesha', farmGeo: 'Ikarita y’Umurima', weather: 'Ikirere',
+  reports: 'Raporo', analytics: 'Isesengura', market: 'Isoko ry’Inkoko', knowledge: 'Ubumenyi',
+  goodMorning: 'Mwaramutse', overviewSubtitle: 'Reba imikorere y’ubworozi bwawe uyu munsi.',
+  todayAtFarm: 'UYU MUNSI MU BWOROZI', activeFlocks: 'Imikumbi Ikora', todaysEggs: 'Amagi y’Uyu Munsi',
+  addFlock: 'Ongeramo Umukumbi', recordCollection: 'Andika Amagi', country: 'Igihugu', language: 'Ururimi',
+  saveSettings: 'Bika Igenamiterere', vetDisclaimer: 'LocalVoice itanga inyigisho gusa; ntishobora gusimbura muganga w’amatungo.',
+});
+
+const fr: TranslationSet = buildRegionalSet({
+  overview: 'Tableau de bord', flocks: 'Bandes avicoles', eggs: 'Registre des œufs', predict: 'Prévisions',
+  traceability: 'Traçabilité', partners: 'FLOCKORA Connect', sync: 'Synchronisation', settings: 'Paramètres',
+  houses: 'Poulaillers', alerts: 'Alertes', farmGeo: 'Carte de la ferme', weather: 'Météo',
+  reports: 'Rapports', analytics: 'Analyses', market: 'Marché avicole', knowledge: 'Centre de savoir',
+  goodMorning: 'Bonjour', overviewSubtitle: 'Vue claire des opérations de votre élevage aujourd’hui.',
+  todayAtFarm: 'AUJOURD’HUI À LA FERME', activeFlocks: 'Bandes actives', todaysEggs: 'Œufs aujourd’hui',
+  addFlock: 'Ajouter une bande', recordCollection: 'Enregistrer la collecte', country: 'Pays', language: 'Langue',
+  saveSettings: 'Enregistrer', vetDisclaimer: 'LocalVoice est purement éducatif et ne remplace jamais un vétérinaire qualifié.',
+});
+
+const ach: TranslationSet = buildRegionalSet({
+  overview: 'Neno Ducu', flocks: 'Dul Gweno', eggs: 'Coyo Tong', settings: 'Yiko Tere',
+  houses: 'Ot Gweno', weather: 'Kit Piny', market: 'Cuk Gweno', goodMorning: 'Ibuto maber',
+  country: 'Lobo', language: 'Leb', addFlock: 'Med Dul Gweno', recordCollection: 'Co Tong Gweno',
+});
+
+const xog: TranslationSet = buildRegionalSet({
+  overview: 'Eby’okufumiiriza', flocks: 'Ebikunja by’enkoko', eggs: 'Ebiwandiiko by’amagi', settings: 'Enteekateeka',
+  houses: 'Enju z’enkoko', weather: 'Obudde', market: 'Akatale', goodMorning: 'Wasuze otya',
+  country: 'Ensi', language: 'Olulimi', addFlock: 'Yongera ekikunja', recordCollection: 'Wandiika amagi',
+});
+
+const ki: TranslationSet = buildRegionalSet({
+  overview: 'Mũhari', flocks: 'Ndũrũme cia Ngũkũ', eggs: 'Matumbĩ', settings: 'Mĩbango',
+  houses: 'Nyũmba cia Ngũkũ', weather: 'Rĩera', market: 'Thoko', goodMorning: 'Wĩ mwega',
+  country: 'Bũrũri', language: 'Rũthiomi', addFlock: 'Ongera Ngũkũ', recordCollection: 'Andĩka Matumbĩ',
+});
+
+const ha: TranslationSet = buildRegionalSet({
+  overview: 'Taƙaitawa', flocks: 'Garken Kaji', eggs: 'Littafin Ƙwai', settings: 'Saituna',
+  houses: 'Gidan Kaji', weather: 'Yanayi', market: 'Kasuwa', goodMorning: 'Barka da safiya',
+  country: 'Ƙasa', language: 'Harshe', addFlock: 'Ƙara Kaji', recordCollection: 'Rubuta Ƙwai',
+});
+
+const yo: TranslationSet = buildRegionalSet({
+  overview: 'Àkópọ̀', flocks: 'Agbo Adìyẹ', eggs: 'Àkọsílẹ̀ Ẹyin', settings: 'Ètò',
+  houses: 'Ilé Adìyẹ', weather: 'Ojú Ọjọ́', market: 'Ọjà', goodMorning: 'Ẹ káàárọ̀',
+  country: 'Orílẹ̀-èdè', language: 'Èdè', addFlock: 'Fi Adìyẹ Kún', recordCollection: 'Kọ Ẹyin Sílẹ̀',
+});
+
+const ig: TranslationSet = buildRegionalSet({
+  overview: 'Nchịkọta', flocks: 'Ìgwè Ọkụkọ', eggs: 'Ndekọ Àkwá', settings: 'Ntọala',
+  houses: 'Ụlọ Ọkụkọ', weather: 'Ihu Igwe', market: 'Ahịa', goodMorning: 'Ụtụtụ ọma',
+  country: 'Obodo', language: 'Asụsụ', addFlock: 'Tinye Ọkụkọ', recordCollection: 'Detuo Àkwá',
+});
+
+const tw: TranslationSet = buildRegionalSet({
+  overview: 'Nhyiamu', flocks: 'Nkoko Kuw', eggs: 'Nkesua Nhoma', settings: 'Nhyehyɛe',
+  houses: 'Nkoko Dan', weather: 'Wiem Tebea', market: 'Gua', goodMorning: 'Maakye',
+  country: 'Ɔman', language: 'Kasa', addFlock: 'Fa Nkoko Ka Ho', recordCollection: 'Kyerɛw Nkesua',
+});
+
+const am: TranslationSet = buildRegionalSet({
+  overview: 'አጠቃላይ እይታ', flocks: 'የዶሮ መንጋዎች', eggs: 'የእንቁላል መዝገብ', settings: 'ቅንብሮች',
+  houses: 'የዶሮ ቤቶች', weather: 'የአየር ሁኔታ', market: 'ገበያ', goodMorning: 'እንደምን አደሩ',
+  country: 'ሀገር', language: 'ቋንቋ', addFlock: 'መንጋ ጨምር', recordCollection: 'እንቁላል መዝግብ',
+});
+
+const om: TranslationSet = buildRegionalSet({
+  overview: 'Cuunfaa', flocks: 'Hoomaa Lukkuu', eggs: 'Galmee Hanqaaquu', settings: 'Qindaa’ina',
+  houses: 'Mana Lukkuu', weather: 'Haala Qilleensaa', market: 'Gabaa', goodMorning: 'Akkam bultee',
+  country: 'Biyya', language: 'Afaan', addFlock: 'Hoomaa Dabali', recordCollection: 'Hanqaaquu Galmeessi',
+});
+
+const ny: TranslationSet = buildRegionalSet({
+  overview: 'Chidule', flocks: 'Nkhuku', eggs: 'Mazira', settings: 'Zokonda',
+  houses: 'Khola la Nkhuku', weather: 'Nyengo', market: 'Msika', goodMorning: 'Mwadzuka bwanji',
+  country: 'Dziko', language: 'Chiyankhulo', addFlock: 'Onjezani Nkhuku', recordCollection: 'Lembani Mazira',
+});
+
+export const translations: Record<Language, TranslationSet> = {
+  en, lg, nyn, ttj, ach, xog, sw, ki, rw, fr, ha, yo, ig, tw, am, om, ny,
+};
 
 export function t(language: Language, key: TranslationKey): string {
   const dict = translations[language];

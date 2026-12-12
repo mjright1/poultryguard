@@ -48,8 +48,17 @@ import {
 import { MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import type { Language, ThemePreference } from '../api/types';
-import { LANGUAGE_METADATA, t, type TranslationKey } from '../i18n/translations';
+import type { CountryCode, Language, ThemePreference } from '../api/types';
+import {
+  ALL_ACTIVE_LANGUAGES,
+  COUNTRY_OPTIONS,
+  LANGUAGE_METADATA,
+  getLanguagesForCountry,
+  isSupportedCountry,
+  isSupportedLanguage,
+  t,
+  type TranslationKey,
+} from '../i18n/translations';
 import { ROLE_DEFINITIONS } from '../rbac/matrix';
 import { getPortalForRole, type PortalNavGroup, type PortalNavItem } from '../rbac/portals';
 import type { RoleId } from '../rbac/types';
@@ -352,26 +361,56 @@ function HeaderBar({
         </div>
 
         <div className="header-actions">
-          <div className="header-lang-pill" aria-label="Select application language">
+          <div className="header-lang-pill" aria-label="Select country and active languages">
             <GlobeRegular className="header-lang-icon" />
+            <Dropdown
+              size="small"
+              aria-label="Country"
+              className="header-country-dropdown"
+              style={{ minWidth: 86 }}
+              value={COUNTRY_OPTIONS.find((c) => c.code === (state.settings.country ?? 'UG'))?.name ?? 'Uganda'}
+              selectedOptions={[state.settings.country ?? 'UG']}
+              onOptionSelect={(_, d) => {
+                if (isSupportedCountry(d.optionValue)) {
+                  const nextCountry: CountryCode = d.optionValue;
+                  const langs = getLanguagesForCountry(nextCountry);
+                  const nextLang = langs.includes(language) ? language : langs[0]!;
+                  dispatch({ type: 'update-settings', settings: { country: nextCountry, language: nextLang } });
+                }
+              }}
+            >
+              {COUNTRY_OPTIONS.map((c) => (
+                <Option key={c.code} value={c.code} text={c.name}>
+                  {c.name} ({c.languages.length})
+                </Option>
+              ))}
+            </Dropdown>
+            <span style={{ color: '#cbd5e1', userSelect: 'none' }}>|</span>
             <Dropdown
               size="small"
               aria-label="Language"
               className="header-lang-dropdown"
-              value={LANGUAGE_METADATA[language].label}
+              value={LANGUAGE_METADATA[language]?.label ?? 'English'}
               selectedOptions={[language]}
               onOptionSelect={(_, d) => {
-                const next = d.optionValue as Language | undefined;
-                if (next && next in LANGUAGE_METADATA) {
-                  dispatch({ type: 'update-settings', settings: { language: next } });
+                if (isSupportedLanguage(d.optionValue)) {
+                  dispatch({ type: 'update-settings', settings: { language: d.optionValue } });
                 }
               }}
             >
-              {(['en', 'lg', 'nyn', 'ttj'] as Language[]).map((code) => (
-                <Option key={code} value={code} text={LANGUAGE_METADATA[code].label}>
-                  {LANGUAGE_METADATA[code].label}
-                </Option>
-              ))}
+              {Array.from(
+                new Set([
+                  ...getLanguagesForCountry(state.settings.country ?? 'UG'),
+                  ...ALL_ACTIVE_LANGUAGES,
+                ]),
+              ).map((code) => {
+                const inCountry = getLanguagesForCountry(state.settings.country ?? 'UG').includes(code);
+                return (
+                  <Option key={code} value={code} text={LANGUAGE_METADATA[code].label}>
+                    {LANGUAGE_METADATA[code].label}{inCountry ? ` · ${state.settings.country ?? 'UG'}` : ''}
+                  </Option>
+                );
+              })}
             </Dropdown>
           </div>
 
@@ -428,14 +467,14 @@ function HeaderBar({
           />
 
           <div className="header-user-pill">
-            {actor ? (
+            {actor?.avatarDataUrl ? (
               <img
-                src={assetUrl('images/avatar-farmer.jpg')}
+                src={actor.avatarDataUrl}
                 alt={actor.fullName}
                 className="header-avatar"
               />
             ) : (
-              <Avatar name="Guest" size={36} color="brand" />
+              <Avatar name={actor ? actor.fullName : 'Guest'} size={36} color="brand" />
             )}
             <div className="header-user-meta">
               <button

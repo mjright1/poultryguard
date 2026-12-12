@@ -60,8 +60,8 @@ describe('Sign In, Account Recovery & 8-Pillar Dropdown Navigation', () => {
 
     // Switch to Recover Account tab
     fireEvent.click(screen.getByRole('tab', { name: /Recover Account/i }));
-    fireEvent.change(screen.getByPlaceholderText('joseph@kawempefarm.demo'), {
-      target: { value: 'joseph@kawempefarm.demo' },
+    fireEvent.change(screen.getByPlaceholderText('samuel@kawempefarm.demo'), {
+      target: { value: 'samuel@kawempefarm.demo' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Send Recovery Code/i }));
 
@@ -118,5 +118,26 @@ describe('Sign In, Account Recovery & 8-Pillar Dropdown Navigation', () => {
     expect(cvDropdown).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByText('Flock Vision').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Egg Vision').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('automatically lists all active country languages when country changes on Sign Up', async () => {
+    render(
+      <FluentProvider theme={lightTheme}>
+        <MemoryRouter initialEntries={['/auth']}>
+          <AuthProvider>
+            <FarmProvider>
+              <Routes>
+                <Route path="/auth" element={<AuthPage />} />
+              </Routes>
+            </FarmProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </FluentProvider>,
+    );
+
+    expect(screen.getByText(/Active languages detected in Uganda \(7\):/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kiswahili' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Acholi (Luo)' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Upload profile photo/i)).toBeInTheDocument();
   });
 });

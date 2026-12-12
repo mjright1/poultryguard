@@ -2,6 +2,7 @@ import type { ApiClient, FarmExtensionState, FarmState } from './types';
 import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
 import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { SEED_AGRI_CREDIT } from '../finance/agriCredit';
+import { isSupportedLanguage } from '../i18n/translations';
 
 const STORAGE_KEY = 'poultryguard-state';
 
@@ -59,7 +60,7 @@ export const seedState: FarmState = {
     units: 'metric',
     notifications: true,
     offlineMode: false,
-    profileName: 'Joseph Mukasa',
+    profileName: 'Samuel Wasswa',
     farmName: 'Kawempe Farm',
     theme: 'light',
   },
@@ -121,7 +122,7 @@ export const seedState: FarmState = {
       { id: 'finance-3', date: 'Dec 07', type: 'Expense', category: 'Utilities', amount: 42000, note: 'Farm operating cost' },
     ],
     users: [
-      { id: 'user-owner', name: 'Joseph Mukasa', role: 'Owner', status: 'Active' },
+      { id: 'user-owner', name: 'Samuel Wasswa', role: 'Owner', status: 'Active' },
       { id: 'user-manager', name: 'Grace N. · local profile', role: 'Farm manager', status: 'Active' },
       { id: 'user-worker', name: 'Farm worker · local profile', role: 'Worker', status: 'Active' },
     ],
@@ -136,12 +137,8 @@ function createInitialState(): FarmState {
   return structuredClone(seedState);
 }
 
-function isSupportedStoredLanguage(lang: unknown): boolean {
-  return lang === 'en' || lang === 'lg' || lang === 'nyn' || lang === 'ttj' || lang === 'rn';
-}
-
 function normalizeLanguage(lang: unknown): FarmState['settings']['language'] {
-  if (lang === 'lg' || lang === 'nyn' || lang === 'ttj') return lang;
+  if (isSupportedLanguage(lang)) return lang;
   if (lang === 'rn') return 'nyn';
   return 'en';
 }
@@ -174,7 +171,7 @@ function isFarmState(value: unknown): value is FarmState {
     && Array.isArray(candidate.extension.users)
     && typeof candidate.settings === 'object'
     && candidate.settings !== null
-    && isSupportedStoredLanguage(candidate.settings.language)
+    && isSupportedLanguage(candidate.settings.language)
     && (candidate.settings.units === 'metric' || candidate.settings.units === 'imperial')
     && typeof candidate.settings.profileName === 'string'
     && typeof candidate.settings.farmName === 'string';
@@ -196,7 +193,7 @@ function isFarmStateBase(value: unknown): value is Omit<FarmState, 'extension'> 
     && typeof candidate.taskCount === 'number'
     && typeof candidate.settings === 'object'
     && candidate.settings !== null
-    && isSupportedStoredLanguage(candidate.settings.language)
+    && isSupportedLanguage(candidate.settings.language)
     && (candidate.settings.units === 'metric' || candidate.settings.units === 'imperial')
     && typeof candidate.settings.profileName === 'string'
     && typeof candidate.settings.farmName === 'string';
