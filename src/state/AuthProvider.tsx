@@ -22,12 +22,16 @@ import type {
   ResourceDomain,
   RoleId,
 } from '../rbac/types';
+import { computeSha256Hex } from '../cloud/huaweiAdapters';
 import { makeRecordId } from '../utils/records';
 
 export interface DirectoryUser {
   userId: string;
   fullName: string;
   email: string;
+  passwordHash?: string;
+  recoveryCodeHash?: string;
+  recoveryExpiresAt?: number;
   status: AccountStatus;
   approvedRoleIds: RoleId[];
   requestedRoleId?: RoleId;
@@ -334,6 +338,7 @@ function nowLabel(): string {
 export interface RegisterRequest {
   fullName: string;
   email: string;
+  password?: string;
   requestedRoleId: RoleId;
   organizationName?: string;
 }
@@ -341,6 +346,7 @@ export interface RegisterRequest {
 export interface ActionOutcome {
   ok: boolean;
   message: string;
+  demoCode?: string;
 }
 
 interface AuthContextValue {
@@ -349,9 +355,12 @@ interface AuthContextValue {
   securityAudit: SecurityAuditEvent[];
   can: (action: PermissionAction, resource: ResourceDomain, context?: AuthorizationContext) => AuthorizationResult;
   signInAsDemoUser: (userId: string) => ActionOutcome;
+  signInWithCredentials: (email: string, password: string) => Promise<ActionOutcome>;
+  requestAccountRecovery: (email: string) => Promise<ActionOutcome>;
+  completeAccountRecovery: (email: string, code: string, newPassword: string) => Promise<ActionOutcome>;
   signOut: () => void;
   switchRole: (roleId: RoleId) => ActionOutcome;
-  registerAccount: (input: RegisterRequest) => ActionOutcome;
+  registerAccount: (input: RegisterRequest) => Promise<ActionOutcome>;
   approveUserAccount: (targetUserId: string, roleId: RoleId) => ActionOutcome;
   updateUserStatus: (targetUserId: string, status: AccountStatus) => ActionOutcome;
   assignUserRoles: (targetUserId: string, roleIds: RoleId[]) => ActionOutcome;
@@ -452,6 +461,152 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [rbacState.users, appendAudit],
   );
 
+  const signInWithCredentials = useCallback(
+    async (email: string, password: string): Promise<ActionOutcome> => {
+      const normalized = email.trim().toLowerCase();
+      if (!normalized || !password) {
+        return { ok: false, message: 'Enter both email address and password.' };
+      }
+      const target = rbacState.users.find((u) => u.email.toLowerCase() === normalized);
+      if (!target) {
+        return { ok: false, message: 'No account found for that email address.' };
+      }
+      if (target.status !== 'active') {
+        setRbacState((prev) => ({
+          ...prev,
+          securityAudit: appendAudit(
+            prev.securityAudit,
+            toActorSession(target),
+            'Login blocked (inactive account)',
+            'auth',
+            'deny',
+            `${target.email} status is ${target.status}.`,
+          ),
+        }));
+        return {
+          ok: false,
+          message: `Account "${target.fullName}" is ${target.status.replace('_', ' ')} and requires Administrator approval.`,
+        };
+      }
+      // Verify salted SHA-256 password hash if set; demo seed profiles accept 'flockora-demo' until changed via recovery
+      const expectedHash = target.passwordHash;
+      if (expectedHash) {
+        const [salt, digest] = expectedHash.split(':');
+        const computed = await computeSha256Hex(`${salt}:${password}`);
+        if (computed !== digest) {
+          setRbacState((prev) => ({
+            ...prev,
+            securityAudit: appendAudit(prev.securityAudit, toActorSession(target), 'Failed login attempt', 'auth', 'deny', `Invalid password for ${normalized}.`),
+          }));
+          return { ok: false, message: 'Incorrect password. Use Account Recovery if you forgot it.' };
+        }
+      } else if (password !== 'flockora-demo') {
+        return { ok: false, message: 'Incorrect password for demo profile (or use Quick Demo Switcher / Account Recovery).' };
+      }
+
+      const nextActor = toActorSession(target);
+      setRbacState((prev) => ({
+        ...prev,
+        currentUserId: target.userId,
+        securityAudit: appendAudit(
+          prev.securityAudit,
+          nextActor,
+          'User signed in',
+          'auth',
+          'allow',
+          `Authenticated ${target.email} (${ROLE_DEFINITIONS[target.activeRoleId].name}).`,
+        ),
+      }));
+      return { ok: true, message: `Welcome back, ${target.fullName}.` };
+    },
+    [rbacState.users, appendAudit],
+  );
+
+  const requestAccountRecovery = useCallback(
+    async (email: string): Promise<ActionOutcome> => {
+      const normalized = email.trim().toLowerCase();
+      if (!normalized || !normalized.includes('@')) {
+        return { ok: false, message: 'Enter a valid email address.' };
+      }
+      const target = rbacState.users.find((u) => u.email.toLowerCase() === normalized);
+      if (!target) {
+        return { ok: false, message: 'No registered account found with that email.' };
+      }
+      if (target.status === 'suspended' || target.status === 'revoked') {
+        return { ok: false, message: `Account is ${target.status}. Contact Platform Administrator to reactivate.` };
+      }
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const codeHash = await computeSha256Hex(`${target.userId}:${code}`);
+      const expiresAt = Date.now() + 15 * 60 * 1000;
+      setRbacState((prev) => ({
+        ...prev,
+        users: prev.users.map((u) =>
+          u.userId === target.userId
+            ? { ...u, recoveryCodeHash: codeHash, recoveryExpiresAt: expiresAt }
+            : u,
+        ),
+        securityAudit: appendAudit(
+          prev.securityAudit,
+          toActorSession(target),
+          'Account recovery code issued',
+          'auth',
+          'info',
+          `Issued time-limited recovery code for ${normalized} (local demo fallback).`,
+        ),
+      }));
+      return {
+        ok: true,
+        demoCode: code,
+        message: `Local demonstration recovery code generated (valid 15 min). Enter code ${code} below to reset your password.`,
+      };
+    },
+    [rbacState.users, appendAudit],
+  );
+
+  const completeAccountRecovery = useCallback(
+    async (email: string, code: string, newPassword: string): Promise<ActionOutcome> => {
+      const normalized = email.trim().toLowerCase();
+      if (!normalized || !code.trim() || newPassword.length < 8) {
+        return { ok: false, message: 'Provide email, 6-digit recovery code, and a new password (8+ characters).' };
+      }
+      const target = rbacState.users.find((u) => u.email.toLowerCase() === normalized);
+      if (!target || !target.recoveryCodeHash || !target.recoveryExpiresAt) {
+        return { ok: false, message: 'No active recovery request found for this email.' };
+      }
+      if (Date.now() > target.recoveryExpiresAt) {
+        return { ok: false, message: 'Recovery code expired. Request a new code.' };
+      }
+      const providedHash = await computeSha256Hex(`${target.userId}:${code.trim()}`);
+      if (providedHash !== target.recoveryCodeHash) {
+        setRbacState((prev) => ({
+          ...prev,
+          securityAudit: appendAudit(prev.securityAudit, toActorSession(target), 'Recovery verification failed', 'auth', 'deny', `Invalid recovery code for ${normalized}.`),
+        }));
+        return { ok: false, message: 'Invalid recovery code.' };
+      }
+      const salt = makeRecordId('salt');
+      const digest = await computeSha256Hex(`${salt}:${newPassword}`);
+      setRbacState((prev) => ({
+        ...prev,
+        users: prev.users.map((u) =>
+          u.userId === target.userId
+            ? { ...u, passwordHash: `${salt}:${digest}`, recoveryCodeHash: undefined, recoveryExpiresAt: undefined }
+            : u,
+        ),
+        securityAudit: appendAudit(
+          prev.securityAudit,
+          toActorSession(target),
+          'Account password recovered',
+          'auth',
+          'allow',
+          `Password updated via verified recovery code for ${normalized}.`,
+        ),
+      }));
+      return { ok: true, message: 'Password updated. You can now sign in with your new password.' };
+    },
+    [rbacState.users, appendAudit],
+  );
+
   const signOut = useCallback(() => {
     setRbacState((prev) => ({
       ...prev,
@@ -495,11 +650,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
 
   const registerAccount = useCallback(
-    (input: RegisterRequest): ActionOutcome => {
+    async (input: RegisterRequest): Promise<ActionOutcome> => {
       const fullName = input.fullName.trim();
       const email = input.email.trim().toLowerCase();
       if (!fullName || !email || !email.includes('@')) {
         return { ok: false, message: 'Enter a valid full name and email address.' };
+      }
+      if (input.password !== undefined && input.password.length < 8) {
+        return { ok: false, message: 'Password must be at least 8 characters long.' };
       }
       if (input.requestedRoleId === 'platform_super_admin') {
         setRbacState((prev) => ({
@@ -518,10 +676,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (rbacState.users.some((u) => u.email.toLowerCase() === email)) {
         return { ok: false, message: 'An account with this email already exists.' };
       }
+      let passwordHash: string | undefined;
+      if (input.password) {
+        const salt = makeRecordId('salt');
+        const digest = await computeSha256Hex(`${salt}:${input.password}`);
+        passwordHash = `${salt}:${digest}`;
+      }
       const newUser: DirectoryUser = {
         userId: makeRecordId('user'),
         fullName,
         email,
+        passwordHash,
         status: 'pending_approval',
         approvedRoleIds: [],
         requestedRoleId: input.requestedRoleId,
@@ -658,6 +823,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       securityAudit: rbacState.securityAudit,
       can,
       signInAsDemoUser,
+      signInWithCredentials,
+      requestAccountRecovery,
+      completeAccountRecovery,
       signOut,
       switchRole,
       registerAccount,
@@ -673,6 +841,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       rbacState.securityAudit,
       can,
       signInAsDemoUser,
+      signInWithCredentials,
+      requestAccountRecovery,
+      completeAccountRecovery,
       signOut,
       switchRole,
       registerAccount,

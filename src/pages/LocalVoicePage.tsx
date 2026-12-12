@@ -29,6 +29,7 @@ import {
   WifiOffRegular,
 } from '@fluentui/react-icons';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useInRouterContext, useLocation } from 'react-router-dom';
 import type { CountryCode, Language } from '../api/types';
 import {
   COUNTRY_OPTIONS,
@@ -71,7 +72,18 @@ export function LocalVoicePage() {
   const country: CountryCode = state.settings.country ?? 'UG';
   const availableLanguages = getLanguagesForCountry(country);
 
+  const inRouter = useInRouterContext();
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const routerLocation = inRouter ? useLocation() : null;
+  const searchStr = routerLocation?.search ?? (typeof window !== 'undefined' ? window.location.search : '');
+
   const [activeTab, setActiveTab] = useState<LocalVoiceTab>('assistant');
+  useEffect(() => {
+    const tabParam = new URLSearchParams(searchStr).get('tab');
+    if (tabParam === 'offline') setActiveTab('offline');
+    else if (tabParam === 'herbal') setActiveTab('herbal');
+    else if (tabParam === 'assistant' || tabParam === 'voice') setActiveTab('assistant');
+  }, [searchStr]);
   const [topic, setTopic] = useState<LocalVoiceTopic>('feeding');
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);

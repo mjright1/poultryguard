@@ -19,6 +19,8 @@ import {
   BookOpenRegular,
   BuildingRegular,
   ChartMultipleRegular,
+  ChevronDownRegular,
+  ChevronRightRegular,
   CodeRegular,
   DataBarVerticalRegular,
   DeviceEqRegular,
@@ -97,45 +99,102 @@ function resolveNavLabel(item: PortalNavItem, language: Language): string {
   return item.label;
 }
 
-function NavigationGroup({ group }: { group: PortalNavGroup }) {
+function groupHasActiveRoute(group: PortalNavGroup, pathname: string, search: string): boolean {
+  const normPath = pathname === '/overview' ? '/' : pathname;
+  const full = `${normPath}${search}`;
+  return group.items.some((item) => {
+    const itemPath = item.route.split('?')[0];
+    return item.route === full || itemPath === normPath;
+  });
+}
+
+function NavigationGroup({
+  group,
+  isOpen,
+  onToggle,
+}: {
+  group: PortalNavGroup;
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
   const { state } = useFarm();
   const location = useLocation();
   const navigate = useNavigate();
   const currentFull = `${location.pathname === '/overview' ? '/' : location.pathname}${location.search}`;
   const selectedRoute =
     group.items.find((item) => item.route === currentFull)?.route
-    ?? group.items.find((item) => item.route === location.pathname)?.route
+    ?? group.items.find((item) => item.route.split('?')[0] === (location.pathname === '/overview' ? '/' : location.pathname))?.route
     ?? '';
 
   return (
     <section className="nav-group" aria-label={group.label}>
-      <Text className="nav-group__label" size={200} weight="semibold">
-        {group.translationKey ? t(state.settings.language, group.translationKey as TranslationKey) : group.label}
-      </Text>
-      <TabList
-        vertical
-        selectedValue={selectedRoute}
-        className="navigation-tabs"
-        onTabSelect={(_, data) => {
-          const item = group.items.find((entry) => entry.route === data.value);
-          if (item) navigate(item.route);
-        }}
+      <button
+        type="button"
+        className="nav-group__toggle"
+        aria-expanded={isOpen}
+        onClick={onToggle}
       >
-        {group.items.map((item) => (
-          <Tab key={item.id} value={item.route} icon={iconForNavItem(item.id)} onClick={() => navigate(item.route)}>
-            {resolveNavLabel(item, state.settings.language)}
-          </Tab>
-        ))}
-      </TabList>
+        <span className="nav-group__label">
+          {group.translationKey ? t(state.settings.language, group.translationKey as TranslationKey) : group.label}
+        </span>
+        <span className="nav-group__chevron" aria-hidden="true">
+          {isOpen ? <ChevronDownRegular /> : <ChevronRightRegular />}
+        </span>
+      </button>
+      {isOpen ? (
+        <TabList
+          vertical
+          selectedValue={selectedRoute}
+          className="navigation-tabs"
+          onTabSelect={(_, data) => {
+            const item = group.items.find((entry) => entry.route === data.value);
+            if (item) navigate(item.route);
+          }}
+        >
+          {group.items.map((item) => (
+            <Tab key={item.id} value={item.route} icon={iconForNavItem(item.id)} onClick={() => navigate(item.route)}>
+              {resolveNavLabel(item, state.settings.language)}
+            </Tab>
+          ))}
+        </TabList>
+      ) : null}
     </section>
   );
 }
 
 function MainNavigation({ groups }: { groups: PortalNavGroup[] }) {
+  const location = useLocation();
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    groups.forEach((g, idx) => {
+      initial[g.id] = idx === 0 || groupHasActiveRoute(g, location.pathname, location.search);
+    });
+    return initial;
+  });
+
+  useEffect(() => {
+    setOpenGroups((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const g of groups) {
+        if (groupHasActiveRoute(g, location.pathname, location.search) && !next[g.id]) {
+          next[g.id] = true;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [groups, location.pathname, location.search]);
+
   return (
     <nav className="sidebar-nav" aria-label="Main navigation">
       {groups.map((group) => (
-        <NavigationGroup key={group.id} group={group} />
+        <NavigationGroup
+          key={group.id}
+          group={group}
+          isOpen={Boolean(openGroups[group.id])}
+          onToggle={() => setOpenGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }))}
+        />
       ))}
       <CardStatus />
     </nav>
@@ -215,9 +274,9 @@ function HeaderBar({ toggleTheme, isDark }: { toggleTheme: () => void; isDark: b
             appearance="subtle"
             icon={<PersonSwapRegular />}
             onClick={() => navigate('/auth')}
-            aria-label="Accounts and portal switcher"
+            aria-label="Sign in, Sign up, and Portals"
           >
-            Portals &amp; Roles
+            Sign In / Sign Up
           </Button>
           <ToolbarButton
             aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}

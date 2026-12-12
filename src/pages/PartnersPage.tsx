@@ -31,8 +31,8 @@ import {
   ShieldCheckmarkRegular,
   WarningRegular,
 } from '@fluentui/react-icons';
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type {
   InstitutionalOrg,
   InstitutionCategory,
@@ -74,6 +74,7 @@ export function PartnersPage() {
   const { actor, can } = useAuth();
   const language = state.settings.language;
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const previewState = usePreviewState();
 
   const connect = state.extension.connect ?? SEED_CONNECT_STATE;
@@ -81,6 +82,12 @@ export function PartnersPage() {
   const canAccessDeveloper = can('view', 'developer_integrations').allowed;
 
   const [filter, setFilter] = useState<DirectoryFilter>('all');
+  useEffect(() => {
+    const f = searchParams.get('filter');
+    if (f === 'supply' || f === 'finance' || f === 'vet_lab' || f === 'public_research' || f === 'tech' || f === 'all') {
+      setFilter(f);
+    }
+  }, [searchParams]);
   const [selectedOrg, setSelectedOrg] = useState<InstitutionalOrg | null>(null);
   const [requestText, setRequestText] = useState('');
   const [consent, setConsent] = useState(false);

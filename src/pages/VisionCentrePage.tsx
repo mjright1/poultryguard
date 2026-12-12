@@ -35,6 +35,7 @@ import {
   WarningRegular,
 } from '@fluentui/react-icons';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   CV_API_BASE,
   fetchCVHealth,
@@ -61,8 +62,14 @@ const DEFAULT_ZONE: EggCollectionZone = {
 export function VisionCentrePage() {
   const { state, dispatch } = useFarm();
   const { actor, can } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
 
-  const [mode, setMode] = useState<VisionMode>('flock_vision');
+  const [mode, setMode] = useState<VisionMode>(requestedTab === 'egg' ? 'egg_vision' : 'flock_vision');
+  useEffect(() => {
+    if (requestedTab === 'egg') setMode('egg_vision');
+    else if (requestedTab === 'flock') setMode('flock_vision');
+  }, [requestedTab]);
   const [health, setHealth] = useState<CVServiceHealth | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
 
@@ -342,6 +349,7 @@ export function VisionCentrePage() {
           onTabSelect={(_, data) => {
             if (data.value === 'flock_vision' || data.value === 'egg_vision') {
               setMode(data.value);
+              setSearchParams({ tab: data.value === 'egg_vision' ? 'egg' : 'flock' });
               setActiveFrameIdx(0);
             }
           }}

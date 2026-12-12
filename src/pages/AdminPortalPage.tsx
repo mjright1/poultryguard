@@ -33,8 +33,8 @@ import {
   SettingsRegular,
   ShieldCheckmarkRegular,
 } from '@fluentui/react-icons';
-import { useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ALL_PERMISSION_ACTIONS,
   ROLE_DEFINITIONS,
@@ -63,8 +63,18 @@ export function AdminPortalPage() {
   } = useAuth();
   const { state } = useFarm();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('users');
+  const resolveAdminTab = (raw: string | null): AdminTab => {
+    if (raw === 'dashboard' || raw === 'users' || raw === 'permissions' || raw === 'institutions' || raw === 'audit' || raw === 'security') {
+      return raw;
+    }
+    return 'users';
+  };
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => resolveAdminTab(searchParams.get('tab')));
+  useEffect(() => {
+    setActiveTab(resolveAdminTab(searchParams.get('tab')));
+  }, [searchParams]);
   const [selectedRoleMatrix, setSelectedRoleMatrix] = useState<RoleId>('farmer');
   const [editUser, setEditUser] = useState<DirectoryUser | null>(null);
   const [draftRoles, setDraftRoles] = useState<RoleId[]>([]);
@@ -172,7 +182,11 @@ export function AdminPortalPage() {
       <Card className="content-card">
         <TabList
           selectedValue={activeTab}
-          onTabSelect={(_, d) => setActiveTab(d.value as AdminTab)}
+          onTabSelect={(_, d) => {
+            const next = d.value as AdminTab;
+            setActiveTab(next);
+            setSearchParams({ tab: next });
+          }}
           className="page-tabs"
           style={{ flexWrap: 'wrap' }}
         >

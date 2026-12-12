@@ -63,7 +63,10 @@ export function FlocksPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (new URLSearchParams(location.search).get('action') === 'add') setFlockDialog(true);
+    const params = new URLSearchParams(location.search);
+    if (params.get('action') === 'add') setFlockDialog(true);
+    const tab = params.get('tab');
+    if (tab === 'health' || tab === 'captures' || tab === 'inventory') setActiveTab(tab);
   }, [location.search]);
 
   const filteredFlocks = useMemo(() => state.flocks.filter((flock) =>

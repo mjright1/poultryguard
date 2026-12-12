@@ -1,0 +1,122 @@
+import { FluentProvider } from '@fluentui/react-components';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { AppShell } from '../components/AppShell';
+import { AuthPage } from './AuthPage';
+import { AuthProvider } from '../state/AuthProvider';
+import { FarmProvider } from '../state/FarmProvider';
+import { lightTheme } from '../theme';
+
+const memoryStorage = new Map<string, string>();
+
+describe('Sign In, Account Recovery & 8-Pillar Dropdown Navigation', () => {
+  beforeEach(() => {
+    memoryStorage.clear();
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => memoryStorage.get(key) ?? null,
+        setItem: (key: string, value: string) => memoryStorage.set(key, value),
+        removeItem: (key: string) => memoryStorage.delete(key),
+      },
+    });
+  });
+
+  it('supports Sign Out, Account Recovery code generation + password reset, and Sign In with new password', async () => {
+    render(
+      <FluentProvider theme={lightTheme}>
+        <MemoryRouter initialEntries={['/auth']}>
+          <AuthProvider>
+            <FarmProvider>
+              <Routes>
+                <Route path="/auth" element={<AuthPage />} />
+                <Route path="/" element={<div>Farmer Dashboard Home</div>} />
+              </Routes>
+            </FarmProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </FluentProvider>,
+    );
+
+    // Sign out first
+    fireEvent.click(screen.getByRole('button', { name: /Sign out/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Welcome to FLOCKORA/i)).toBeInTheDocument();
+    });
+
+    // Switch to Recover Account tab
+    fireEvent.click(screen.getByRole('tab', { name: /Recover Account/i }));
+    fireEvent.change(screen.getByPlaceholderText('joseph@kawempefarm.demo'), {
+      target: { value: 'joseph@kawempefarm.demo' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Send Recovery Code/i }));
+
+    // Extract generated 6-digit recovery code
+    const codeBanner = await screen.findByText(/Demo Recovery Code:/i);
+    const codeMatch = codeBanner.textContent?.match(/\b(\d{6})\b/);
+    expect(codeMatch).toBeTruthy();
+    const recoveryCode = codeMatch![1]!;
+
+    fireEvent.change(screen.getByPlaceholderText('Enter 6-digit code'), {
+      target: { value: recoveryCode },
+    });
+    const passwordInputs = document.querySelectorAll('input[type="password"]');
+    fireEvent.change(passwordInputs[0]!, { target: { value: 'NewSecurePass123' } });
+    fireEvent.change(passwordInputs[1]!, { target: { value: 'NewSecurePass123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Reset Password/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Password updated/i)).toBeInTheDocument();
+    });
+
+    // Sign in with new password
+    fireEvent.change(screen.getByPlaceholderText('Enter password'), {
+      target: { value: 'NewSecurePass123' },
+    });
+    const signInButtons = screen.getAllByRole('button', { name: /^Sign In$/i });
+    const submitSignIn = signInButtons.find((btn) => btn.getAttribute('type') === 'submit')!;
+    fireEvent.click(submitSignIn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Farmer Dashboard Home')).toBeInTheDocument();
+    });
+  });
+
+  it('renders collapsible 8-pillar dropdowns in AppShell sidebar for Farmer', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AuthProvider>
+          <FarmProvider>
+            <AppShell>
+              <div>Home Content</div>
+            </AppShell>
+          </FarmProvider>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('button', { name: /1\. Farm Command Centre/i })).toHaveAttribute('aria-expanded', 'true');
+    const cvDropdown = screen.getByRole('button', { name: /2\. Computer Vision Centre/i });
+    expect(cvDropdown).toHaveAttribute('aria-expanded', 'false');
+
+    // Expanding Computer Vision Centre reveals Flock Vision & Egg Vision sub-links
+    fireEvent.click(cvDropdown);
+    expect(cvDropdown).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByText('Flock Vision').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Egg Vision').length).toBeGreaterThanOrEqual(1);
+  });
+});

@@ -12,9 +12,13 @@ import {
   MessageBarBody,
   MessageBarTitle,
   Option,
+  Tab,
+  TabList,
   Title3,
 } from '@fluentui/react-components';
 import {
+  KeyResetRegular,
+  LockClosedRegular,
   PersonAddRegular,
   PersonSwapRegular,
   ShieldCheckmarkRegular,
@@ -29,27 +33,104 @@ import type { RoleId } from '../rbac/types';
 import { useAuth } from '../state/AuthProvider';
 import { FormError, HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
 
+type AuthTab = 'signin' | 'signup' | 'recover';
+
 const REGISTRABLE_ROLES = (Object.keys(ROLE_DEFINITIONS) as RoleId[]).filter(
   (id) => id !== 'platform_super_admin',
 );
 
 export function AuthPage() {
-  const { actor, users, signInAsDemoUser, signOut, switchRole, registerAccount } = useAuth();
+  const {
+    actor,
+    users,
+    signInAsDemoUser,
+    signInWithCredentials,
+    requestAccountRecovery,
+    completeAccountRecovery,
+    signOut,
+    switchRole,
+    registerAccount,
+  } = useAuth();
   const navigate = useNavigate();
+
+  const [authTab, setAuthTab] = useState<AuthTab>('signup');
+
+  // Sign In state
+  const [loginEmail, setLoginEmail] = useState('joseph@kawempefarm.demo');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  // Sign Up state
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [organizationName, setOrganizationName] = useState('');
   const [requestedRoleId, setRequestedRoleId] = useState<RoleId>('farmer');
+
+  // Recovery state
+  const [recoverEmail, setRecoverEmail] = useState('');
+  const [recoverCode, setRecoverCode] = useState('');
+  const [recoverNewPassword, setRecoverNewPassword] = useState('');
+  const [recoverConfirm, setRecoverConfirm] = useState('');
+  const [issuedDemoCode, setIssuedDemoCode] = useState<string | null>(null);
+
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
-  const handleRegister = (event: FormEvent<HTMLFormElement>) => {
+  const handleSignIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const result = registerAccount({ fullName, email, requestedRoleId, organizationName });
+    const res = await signInWithCredentials(loginEmail, loginPassword);
+    setFeedback(res);
+    if (res.ok) {
+      const target = users.find((u) => u.email.toLowerCase() === loginEmail.trim().toLowerCase());
+      if (target) navigate(getPortalForRole(target.activeRoleId).homeRoute);
+    }
+  };
+
+  const handleRegister = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (password && password !== confirmPassword) {
+      setFeedback({ ok: false, message: 'Password and Confirm Password do not match.' });
+      return;
+    }
+    const result = await registerAccount({
+      fullName,
+      email,
+      password: password || undefined,
+      requestedRoleId,
+      organizationName,
+    });
     setFeedback(result);
     if (result.ok) {
       setFullName('');
       setEmail('');
+      setPassword('');
+      setConfirmPassword('');
       setOrganizationName('');
+    }
+  };
+
+  const handleRequestRecovery = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const res = await requestAccountRecovery(recoverEmail);
+    setFeedback(res);
+    setIssuedDemoCode(res.demoCode ?? null);
+  };
+
+  const handleCompleteRecovery = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (recoverNewPassword !== recoverConfirm) {
+      setFeedback({ ok: false, message: 'New password and confirmation do not match.' });
+      return;
+    }
+    const res = await completeAccountRecovery(recoverEmail, recoverCode, recoverNewPassword);
+    setFeedback(res);
+    if (res.ok) {
+      setIssuedDemoCode(null);
+      setRecoverCode('');
+      setRecoverNewPassword('');
+      setRecoverConfirm('');
+      setLoginEmail(recoverEmail);
+      setAuthTab('signin');
     }
   };
 
@@ -67,9 +148,9 @@ export function AuthPage() {
   return (
     <div className="page-stack">
       <PageTitle
-        eyebrow="FLOCKORA IDENTITY & ACCESS CONTROL"
-        title="Accounts, Role Switching & Portal Access"
-        description="Sign in to a role-scoped stakeholder portal, switch between approved roles, or submit a new account registration for Administrator approval."
+        eyebrow="FLOCKORA · POULTRYGUARD IDENTITY & ACCESS"
+        title="Sign In, Sign Up & Account Recovery"
+        description="Create your stakeholder account, sign in securely, recover forgotten passwords, or switch across the 15 ecosystem roles."
         action={
           actor ? (
             <Button appearance="secondary" icon={<SignOutRegular />} onClick={signOut}>
@@ -80,29 +161,26 @@ export function AuthPage() {
       />
 
       <HeroPanel
-        eyebrow="STAGE 2 RBAC · LOCAL DEMONSTRATION SESSION"
-        title={actor ? `Signed in as ${actor.fullName}` : 'No active session'}
+        eyebrow="USER-FRIENDLY ACCESS · RBAC PROTECTED"
+        title={actor ? `Signed in as ${actor.fullName}` : 'Welcome to FLOCKORA'}
         description={
           actor
-            ? `Active role: ${ROLE_DEFINITIONS[actor.activeRoleId].name} · Portal: ${getPortalForRole(actor.activeRoleId).title}. Permissions are enforced by FLOCKORA RBAC policy; backend JWT & PostgreSQL enforcement connects in Stage 7.`
-            : 'Choose a demonstration stakeholder profile below or submit a registration request.'
+            ? `Active role: ${ROLE_DEFINITIONS[actor.activeRoleId].name} · Portal: ${getPortalForRole(actor.activeRoleId).title}.`
+            : 'Sign in to your account, register a new stakeholder profile, or recover an existing account.'
         }
         primaryAction={
           actor ? (
             <Button appearance="primary" onClick={() => navigate(getPortalForRole(actor.activeRoleId).homeRoute)}>
               Open {getPortalForRole(actor.activeRoleId).title}
             </Button>
-          ) : undefined
+          ) : (
+            <Button appearance="primary" onClick={() => setAuthTab('signin')}>Sign In</Button>
+          )
+        }
+        secondaryAction={
+          <Button appearance="secondary" onClick={() => setAuthTab('recover')}>Recover Account</Button>
         }
       />
-
-      <MessageBar intent="warning">
-        <WarningRegular />
-        <MessageBarBody>
-          <MessageBarTitle>Local RBAC Demonstration Mode (Awaiting Stage 7 Backend Auth)</MessageBarTitle>
-          User profiles below are clearly labeled demonstration accounts stored locally for Stage 2 RBAC verification. New registrations require Administrator approval, and self-escalation to Super Administrator is blocked.
-        </MessageBarBody>
-      </MessageBar>
 
       {feedback ? (
         feedback.ok ? (
@@ -116,7 +194,7 @@ export function AuthPage() {
         <Card className="content-card">
           <CardHeader
             header={<SectionHeading title="Controlled multi-role switching" icon={<PersonSwapRegular />} />}
-            description="Your account holds multiple approved roles. Switch your active role context without logging out."
+            description="Switch your active workspace role without signing out."
           />
           <div className="hero-actions">
             {actor.approvedRoleIds.map((roleId) => (
@@ -137,12 +215,147 @@ export function AuthPage() {
       ) : null}
 
       <div className="content-grid content-grid--two">
+        {/* Left: User-friendly Sign In / Sign Up / Recover Tabs */}
+        <Card className="content-card">
+          <TabList
+            selectedValue={authTab}
+            onTabSelect={(_, d) => setAuthTab(d.value as AuthTab)}
+            className="page-tabs"
+          >
+            <Tab value="signin" icon={<LockClosedRegular />}>Sign In</Tab>
+            <Tab value="signup" icon={<PersonAddRegular />}>Sign Up</Tab>
+            <Tab value="recover" icon={<KeyResetRegular />}>Recover Account</Tab>
+          </TabList>
+
+          {authTab === 'signin' ? (
+            <form className="page-form" style={{ marginTop: 14 }} onSubmit={(e) => void handleSignIn(e)}>
+              <CardHeader
+                header={<SectionHeading title="Sign In to Your Account" icon={<LockClosedRegular />} />}
+                description="Seeded demo profiles accept password 'flockora-demo', or use your registered password."
+              />
+              <Field label="Email address" required>
+                <Input type="email" value={loginEmail} onChange={(_, d) => setLoginEmail(d.value)} placeholder="you@farm.org" />
+              </Field>
+              <Field label="Password" required>
+                <Input type="password" value={loginPassword} onChange={(_, d) => setLoginPassword(d.value)} placeholder="Enter password" />
+              </Field>
+              <div className="hero-actions">
+                <Button type="submit" appearance="primary" icon={<LockClosedRegular />}>Sign In</Button>
+                <Button type="button" appearance="subtle" onClick={() => { setRecoverEmail(loginEmail); setAuthTab('recover'); }}>
+                  Forgot password?
+                </Button>
+              </div>
+            </form>
+          ) : null}
+
+          {authTab === 'signup' ? (
+            <form className="page-form" style={{ marginTop: 14 }} onSubmit={(e) => void handleRegister(e)}>
+              <CardHeader
+                header={<SectionHeading title="Create Stakeholder Account" icon={<PersonAddRegular />} />}
+                description="New registrations enter Pending Approval status until verified by an Administrator."
+              />
+              <Field label="Full name" required>
+                <Input value={fullName} onChange={(_, d) => setFullName(d.value)} placeholder="e.g. Sarah Namazzi" />
+              </Field>
+              <Field label="Email address" required>
+                <Input type="email" value={email} onChange={(_, d) => setEmail(d.value)} placeholder="name@organization.org" />
+              </Field>
+              <Field label="Organization / Farm name">
+                <Input value={organizationName} onChange={(_, d) => setOrganizationName(d.value)} placeholder="Optional organization or farm" />
+              </Field>
+              <Field
+                label="Requested role"
+                required
+                hint="Platform Super Administrator cannot be requested via self-registration."
+              >
+                <Dropdown
+                  value={ROLE_DEFINITIONS[requestedRoleId].name}
+                  selectedOptions={[requestedRoleId]}
+                  onOptionSelect={(_, data) => {
+                    if (data.optionValue && data.optionValue in ROLE_DEFINITIONS) {
+                      setRequestedRoleId(data.optionValue as RoleId);
+                    }
+                  }}
+                >
+                  {REGISTRABLE_ROLES.map((roleId) => (
+                    <Option key={roleId} value={roleId} text={ROLE_DEFINITIONS[roleId].name}>
+                      {ROLE_DEFINITIONS[roleId].name}
+                    </Option>
+                  ))}
+                </Dropdown>
+              </Field>
+              <div className="filters-row">
+                <Field label="Password (8+ chars)">
+                  <Input type="password" value={password} onChange={(_, d) => setPassword(d.value)} placeholder="Minimum 8 characters" />
+                </Field>
+                <Field label="Confirm password">
+                  <Input type="password" value={confirmPassword} onChange={(_, d) => setConfirmPassword(d.value)} placeholder="Re-enter password" />
+                </Field>
+              </div>
+              <Body1 className="page-description">
+                Target portal upon approval: <strong>{getPortalForRole(requestedRoleId).title}</strong>
+              </Body1>
+              <Button type="submit" appearance="primary" icon={<PersonAddRegular />}>
+                Submit registration for approval
+              </Button>
+            </form>
+          ) : null}
+
+          {authTab === 'recover' ? (
+            <div className="page-stack" style={{ marginTop: 14 }}>
+              <CardHeader
+                header={<SectionHeading title="Recover Your Account" icon={<KeyResetRegular />} />}
+                description="Generate a time-limited recovery code to reset your password."
+              />
+              <MessageBar intent="info">
+                <WarningRegular />
+                <MessageBarBody>
+                  <MessageBarTitle>Offline / Local Recovery Mode</MessageBarTitle>
+                  When offline or without an SMTP/SMN server, the 6-digit recovery code is displayed directly on screen for demonstration.
+                </MessageBarBody>
+              </MessageBar>
+              <form className="page-form" onSubmit={(e) => void handleRequestRecovery(e)}>
+                <Field label="Registered email address" required>
+                  <Input type="email" value={recoverEmail} onChange={(_, d) => setRecoverEmail(d.value)} placeholder="joseph@kawempefarm.demo" />
+                </Field>
+                <Button type="submit" appearance="secondary" icon={<KeyResetRegular />}>
+                  Send Recovery Code
+                </Button>
+              </form>
+
+              {issuedDemoCode ? (
+                <div className="inline-success" role="status">
+                  Demo Recovery Code: <strong>{issuedDemoCode}</strong> (expires in 15 minutes)
+                </div>
+              ) : null}
+
+              <form className="page-form" onSubmit={(e) => void handleCompleteRecovery(e)}>
+                <Field label="6-digit recovery code" required>
+                  <Input value={recoverCode} onChange={(_, d) => setRecoverCode(d.value)} placeholder="Enter 6-digit code" />
+                </Field>
+                <div className="filters-row">
+                  <Field label="New password (8+ chars)" required>
+                    <Input type="password" value={recoverNewPassword} onChange={(_, d) => setRecoverNewPassword(d.value)} />
+                  </Field>
+                  <Field label="Confirm new password" required>
+                    <Input type="password" value={recoverConfirm} onChange={(_, d) => setRecoverConfirm(d.value)} />
+                  </Field>
+                </div>
+                <Button type="submit" appearance="primary" icon={<KeyResetRegular />}>
+                  Reset Password
+                </Button>
+              </form>
+            </div>
+          ) : null}
+        </Card>
+
+        {/* Right: Quick Demo Portal Switcher */}
         <Card className="content-card">
           <CardHeader
-            header={<SectionHeading title="Stakeholder Portal Directory (15 Roles · 12 Portals)" icon={<ShieldCheckmarkRegular />} />}
-            description="Select any active demonstration account to test its isolated portal, navigation, and authorization boundaries."
+            header={<SectionHeading title="Quick Stakeholder Portal Switcher" icon={<ShieldCheckmarkRegular />} />}
+            description="Jump directly into any active stakeholder portal to review role-scoped menus and permissions."
           />
-          <div className="record-list">
+          <div className="record-list" style={{ maxHeight: 540, overflowY: 'auto' }}>
             {users.map((user) => {
               const roleDef = ROLE_DEFINITIONS[user.activeRoleId];
               const portal = getPortalForRole(user.activeRoleId);
@@ -173,57 +386,12 @@ export function AuthPage() {
             })}
           </div>
         </Card>
-
-        <Card className="content-card">
-          <CardHeader
-            header={<SectionHeading title="Request New Stakeholder Account" icon={<PersonAddRegular />} />}
-            description="New accounts start in Pending Approval status until verified by a Platform Super Administrator."
-          />
-          <form className="page-form" onSubmit={handleRegister}>
-            <Field label="Full name" required>
-              <Input value={fullName} onChange={(_, d) => setFullName(d.value)} placeholder="e.g. Sarah Namazzi" />
-            </Field>
-            <Field label="Email address" required>
-              <Input type="email" value={email} onChange={(_, d) => setEmail(d.value)} placeholder="name@organization.org" />
-            </Field>
-            <Field label="Organization / Farm name">
-              <Input value={organizationName} onChange={(_, d) => setOrganizationName(d.value)} placeholder="Optional organization or farm" />
-            </Field>
-            <Field
-              label="Requested role"
-              required
-              hint="Platform Super Administrator cannot be requested via self-registration."
-            >
-              <Dropdown
-                value={ROLE_DEFINITIONS[requestedRoleId].name}
-                selectedOptions={[requestedRoleId]}
-                onOptionSelect={(_, data) => {
-                  if (data.optionValue && data.optionValue in ROLE_DEFINITIONS) {
-                    setRequestedRoleId(data.optionValue as RoleId);
-                  }
-                }}
-              >
-                {REGISTRABLE_ROLES.map((roleId) => (
-                  <Option key={roleId} value={roleId} text={ROLE_DEFINITIONS[roleId].name}>
-                    {ROLE_DEFINITIONS[roleId].name}
-                  </Option>
-                ))}
-              </Dropdown>
-            </Field>
-            <Body1 className="page-description">
-              Selected portal upon approval: <strong>{getPortalForRole(requestedRoleId).title}</strong>
-            </Body1>
-            <Button type="submit" appearance="primary" icon={<PersonAddRegular />}>
-              Submit registration for approval
-            </Button>
-          </form>
-        </Card>
       </div>
 
       <Card className="content-card">
         <Title3>Security Enforcement Guarantees</Title3>
         <Body1>
-          Hiding navigation items alone is not security. Direct navigation to any restricted route (such as <code>/admin</code> or <code>/portal/developer</code>) from an unauthorized role triggers a <strong>403 Access Restricted</strong> response and logs an audit event.
+          Hiding navigation items alone is not security. Direct navigation to restricted routes or cross-farm IDs triggers <strong>403 · Access Restricted</strong> and logs an immutable audit event.
         </Body1>
       </Card>
     </div>
