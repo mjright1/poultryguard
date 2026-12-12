@@ -31,7 +31,10 @@ jobs:
           VITE_BASE_PATH: ""
 
       - name: Sync Capacitor Android assets
-        run: npx cap sync android
+        run: |
+          rm -rf android/app/src/main/assets/public
+          npx cap copy android
+          npx cap update android || true
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
