@@ -54,6 +54,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         label: '1. Farm Command Centre',
         items: [
           { id: 'overview', label: 'Overview', translationKey: 'overview', route: '/', requiredResource: 'farm_records', requiredAction: 'view' },
+          { id: 'farms', label: 'Farm Management', route: '/farms', requiredResource: 'farm_records', requiredAction: 'view' },
           { id: 'flocks', label: 'Farms & Flocks', translationKey: 'flocks', route: '/flocks', requiredResource: 'flock_records', requiredAction: 'view' },
           { id: 'houses', label: 'Houses', translationKey: 'houses', route: '/houses', requiredResource: 'poultry_houses', requiredAction: 'view' },
           { id: 'weather', label: 'Weather', translationKey: 'weather', route: '/weather', requiredResource: 'farm_records', requiredAction: 'view' },

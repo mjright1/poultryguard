@@ -49,6 +49,7 @@ import { AppDialog } from '../components/AppDialog';
 import { FormError, HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
 import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
+import { resolveActiveFarmContext } from '../utils/farmContext';
 import { currentTimeLabel, makeAudit, newEggBatchId } from '../utils/records';
 
 const DEFAULT_ZONE: EggCollectionZone = {
@@ -61,6 +62,7 @@ const DEFAULT_ZONE: EggCollectionZone = {
 
 export function VisionCentrePage() {
   const { state, dispatch } = useFarm();
+  const farmCtx = resolveActiveFarmContext(state);
   const { actor, can } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
@@ -261,12 +263,12 @@ export function VisionCentrePage() {
       setError('Select a recorded video file before starting an analysis session.');
       return;
     }
-    const house = state.extension.houses.find((h) => h.id === selectedHouseId) ?? state.extension.houses[0];
+    const house = farmCtx.farmHouses.find((h) => h.id === selectedHouseId) ?? farmCtx.farmHouses[0] ?? state.extension.houses[0];
     setSubmitting(true);
     const session = await submitVisionSession({
       mode,
-      farmId: 'farm-kawempe-1',
-      farmName: state.settings.farmName,
+      farmId: farmCtx.activeFarmId,
+      farmName: farmCtx.activeFarmName,
       houseId: house?.id ?? selectedHouseId,
       houseName: house?.name ?? 'House 1',
       flockId: mode === 'flock_vision' ? selectedFlockId : undefined,
@@ -454,11 +456,11 @@ export function VisionCentrePage() {
 
               <Field label="Poultry house" required>
                 <Dropdown
-                  value={state.extension.houses.find((h) => h.id === selectedHouseId)?.name ?? selectedHouseId}
+                  value={farmCtx.farmHouses.find((h) => h.id === selectedHouseId)?.name ?? farmCtx.farmHouses[0]?.name ?? selectedHouseId}
                   selectedOptions={[selectedHouseId]}
                   onOptionSelect={(_, d) => setSelectedHouseId(d.optionValue ?? 'house-1')}
                 >
-                  {state.extension.houses.map((h) => (
+                  {farmCtx.farmHouses.map((h) => (
                     <Option key={h.id} value={h.id} text={`${h.name} (${h.type})`}>
                       {h.name} ({h.type})
                     </Option>

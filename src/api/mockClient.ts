@@ -8,9 +8,9 @@ const STORAGE_KEY = 'poultryguard-state';
 
 export const seedState: FarmState = {
   flocks: [
-    { id: 'FLOCK-A1', breed: 'Kuroiler', birds: 420, house: 'House 1', targetPercent: 92, health: 'Healthy' },
-    { id: 'FLOCK-B2', breed: 'Improved local', birds: 280, house: 'House 2', targetPercent: 88, health: 'Healthy' },
-    { id: 'FLOCK-C3', breed: 'ISA Brown', birds: 360, house: 'House 3', targetPercent: 95, health: 'Healthy' },
+    { id: 'FLOCK-A1', farmId: 'farm-kawempe-1', breed: 'Kuroiler', birds: 420, house: 'House 1', targetPercent: 92, health: 'Healthy', ageWeeks: 26, stockingDate: '2026-06-14', productionType: 'Dual-purpose', mortality: 8, harvested: 12 },
+    { id: 'FLOCK-B2', farmId: 'farm-kawempe-1', breed: 'Improved local', birds: 280, house: 'House 2', targetPercent: 88, health: 'Healthy', ageWeeks: 22, stockingDate: '2026-07-10', productionType: 'Layer', mortality: 5, harvested: 0 },
+    { id: 'FLOCK-C3', farmId: 'farm-kawempe-1', breed: 'ISA Brown', birds: 360, house: 'House 3', targetPercent: 95, health: 'Healthy', ageWeeks: 30, stockingDate: '2026-05-18', productionType: 'Layer', mortality: 4, harvested: 0 },
   ],
   eggs: [
     { id: 'EG-2026-1209-A', grade: 'Large', count: 76, qualityPercent: 96, status: 'Reconciled', collectedAt: 'Today · 09:42' },
@@ -67,9 +67,9 @@ export const seedState: FarmState = {
   taskCount: 4,
   extension: {
     houses: [
-      { id: 'house-1', name: 'House 1', type: 'Deep litter', capacity: 500, flockId: 'FLOCK-A1', temperature: 26, humidity: 62, maintenanceDue: 'Dec 12', maintenanceStatus: 'Scheduled' },
-      { id: 'house-2', name: 'House 2', type: 'Deep litter', capacity: 350, flockId: 'FLOCK-B2', temperature: 29, humidity: 71, maintenanceDue: 'Today', maintenanceStatus: 'Needs attention' },
-      { id: 'house-3', name: 'House 3', type: 'Cage-free layer', capacity: 450, flockId: 'FLOCK-C3', temperature: 25, humidity: 58, maintenanceDue: 'Dec 18', maintenanceStatus: 'Scheduled' },
+      { id: 'house-1', farmId: 'farm-kawempe-1', name: 'House 1', type: 'Deep litter', capacity: 500, flockId: 'FLOCK-A1', temperature: 26, humidity: 62, waterLevelPercent: 84, maintenanceDue: 'Dec 12', maintenanceStatus: 'Scheduled' },
+      { id: 'house-2', farmId: 'farm-kawempe-1', name: 'House 2', type: 'Deep litter', capacity: 350, flockId: 'FLOCK-B2', temperature: 29, humidity: 71, waterLevelPercent: 62, maintenanceDue: 'Today', maintenanceStatus: 'Needs attention' },
+      { id: 'house-3', farmId: 'farm-kawempe-1', name: 'House 3', type: 'Cage-free layer', capacity: 450, flockId: 'FLOCK-C3', temperature: 25, humidity: 58, waterLevelPercent: 91, maintenanceDue: 'Dec 18', maintenanceStatus: 'Scheduled' },
     ],
     alerts: [
       { id: 'alert-1', title: 'Review House 2 ventilation', detail: 'Warm, humid reading recorded. Verify with a manual check; this is not a diagnosis.', severity: 'High', category: 'Environment', status: 'Open' },
@@ -130,6 +130,89 @@ export const seedState: FarmState = {
     herbalNetwork: SEED_HERBAL_NETWORK,
     connect: SEED_CONNECT_STATE,
     agriCredit: SEED_AGRI_CREDIT,
+    activeFarmId: 'farm-kawempe-1',
+    registeredFarms: [
+      {
+        id: 'farm-kawempe-1',
+        name: 'Kawempe Farm',
+        location: 'Kampala, Central Region',
+        ownership: 'Owner-operated',
+        farmType: 'Layer',
+        ownerName: 'Samuel Wasswa',
+        createdAt: '2026-01-12',
+      },
+      {
+        id: 'farm-wakiso-2',
+        name: 'Wakiso Hatchery Annex',
+        location: 'Wakiso District',
+        ownership: 'Cooperative Member',
+        farmType: 'Dual-purpose',
+        ownerName: 'Samuel Wasswa',
+        createdAt: '2026-05-04',
+      },
+    ],
+    dailyFarmRecords: [
+      {
+        id: 'frec-1',
+        farmId: 'farm-kawempe-1',
+        houseId: 'house-1',
+        houseName: 'House 1',
+        flockId: 'FLOCK-A1',
+        feedUsedKg: 48,
+        feedType: 'Layer',
+        waterLiters: 92,
+        mortalityCount: 0,
+        healthObservation: 'Alert feeding posture; clean drinkers flushed.',
+        recordedBy: 'Grace Namukasa',
+        recordedAt: 'Today · 07:30',
+      },
+      {
+        id: 'frec-2',
+        farmId: 'farm-kawempe-1',
+        houseId: 'house-2',
+        houseName: 'House 2',
+        flockId: 'FLOCK-B2',
+        feedUsedKg: 32,
+        feedType: 'Grower',
+        waterLiters: 64,
+        mortalityCount: 1,
+        healthObservation: 'Warm noon air; opened side curtains for cross-ventilation.',
+        recordedBy: 'Peter Ssemakula',
+        recordedAt: 'Yesterday · 17:15',
+      },
+    ],
+    flockHistory: [
+      {
+        id: 'hist-cycle-2025b',
+        farmId: 'farm-kawempe-1',
+        house: 'House 1',
+        breed: 'Kuroiler Batch 2025-B',
+        productionType: 'Dual-purpose',
+        birdsPlaced: 400,
+        mortalityCount: 14,
+        harvestedCount: 386,
+        avgLayPercent: 86,
+        eggsTotal: 64200,
+        startedAt: '2025-02-10',
+        completedAt: '2026-04-28',
+        outcomeNote: '96.5% cycle survival; off-take completed with Nile Fresh Buyers.',
+      },
+      {
+        id: 'hist-cycle-2025a',
+        farmId: 'farm-kawempe-1',
+        house: 'House 3',
+        breed: 'ISA Brown Layer Cycle 1',
+        productionType: 'Layer',
+        birdsPlaced: 350,
+        mortalityCount: 9,
+        harvestedCount: 341,
+        avgLayPercent: 91,
+        eggsTotal: 91850,
+        startedAt: '2024-11-05',
+        completedAt: '2026-03-15',
+        outcomeNote: 'High lay consistency across 68 weeks; zero Newcastle incidents.',
+      },
+    ],
   },
 };
 
@@ -207,12 +290,23 @@ export const mockClient: ApiClient = {
       if (raw) {
         const stored: unknown = JSON.parse(raw) as unknown;
         if (isFarmState(stored)) {
+          const fallbackExt = createInitialState().extension;
           return {
             ...stored,
             settings: {
               ...stored.settings,
               country: stored.settings.country ?? 'UG',
               language: normalizeLanguage(stored.settings.language),
+            },
+            extension: {
+              ...stored.extension,
+              activeFarmId: stored.extension.activeFarmId ?? fallbackExt.activeFarmId,
+              registeredFarms: stored.extension.registeredFarms ?? fallbackExt.registeredFarms,
+              dailyFarmRecords: stored.extension.dailyFarmRecords ?? fallbackExt.dailyFarmRecords,
+              flockHistory: stored.extension.flockHistory ?? fallbackExt.flockHistory,
+              users: stored.extension.users.map((u) =>
+                u.name === 'Joseph Mukasa' ? { ...u, name: 'Samuel Wasswa' } : u,
+              ),
             },
           };
         }

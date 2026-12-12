@@ -45,6 +45,7 @@ import { usePreviewState } from '../hooks/usePreviewState';
 import { t } from '../i18n/translations';
 import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
+import { resolveActiveFarmContext } from '../utils/farmContext';
 import { makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
 import { DataRegion, HeroPanel, PageTitle, FormError, SectionHeading, ValueChainStrip } from '../components/PagePrimitives';
@@ -71,6 +72,7 @@ function matchesFilter(org: InstitutionalOrg, filter: DirectoryFilter): boolean 
 
 export function PartnersPage() {
   const { state, dispatch } = useFarm();
+  const farmCtx = resolveActiveFarmContext(state);
   const { actor, can } = useAuth();
   const language = state.settings.language;
   const navigate = useNavigate();
@@ -213,7 +215,7 @@ export function PartnersPage() {
         title="Verified organizations, explicit consent, independent decisions."
         description="Browse government agencies, banks, SACCOs, insurers, buyers, hatcheries, feed suppliers, vets, labs, research institutions, NGOs, and tech providers."
         statusLabel={`${connect.organizations.length} Institutions`}
-        statusDetail={`${connect.accessRequests.filter((r) => r.status === 'pending').length} pending consent requests`}
+        statusDetail={`${connect.accessRequests.filter((r) => r.status === 'pending').length} pending consent requests · Verified Production: ${farmCtx.activeFarmName} (${farmCtx.liveBirds.toLocaleString()} birds)`}
         primaryAction={<Button appearance="primary" icon={<PeopleRegular />} onClick={() => navigate('/traceability')}>{t(language, 'manageAccess')}</Button>}
         secondaryAction={<Button appearance="secondary" icon={<ArrowRightRegular />} onClick={() => setRegisterOpen(true)}>Register Organization</Button>}
       />

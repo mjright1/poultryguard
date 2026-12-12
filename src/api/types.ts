@@ -23,11 +23,17 @@ export type QueueStatus = 'Queued' | 'Synced' | 'Dismissed';
 
 export interface Flock {
   id: string;
+  farmId?: string;
   breed: string;
   birds: number;
   house: string;
   targetPercent: number;
   health: 'Healthy' | 'Review';
+  ageWeeks?: number;
+  stockingDate?: string;
+  productionType?: 'Layer' | 'Broiler' | 'Dual-purpose' | 'Breeder';
+  mortality?: number;
+  harvested?: number;
 }
 
 export interface EggBatch {
@@ -122,14 +128,57 @@ export interface FarmTask {
 
 export interface HousingRecord {
   id: string;
+  farmId?: string;
   name: string;
   type: string;
   capacity: number;
   flockId: string;
   temperature: number;
   humidity: number;
+  waterLevelPercent?: number;
   maintenanceDue: string;
   maintenanceStatus: 'Scheduled' | 'Needs attention' | 'Completed';
+}
+
+export interface RegisteredFarm {
+  id: string;
+  name: string;
+  location: string;
+  ownership: 'Owner-operated' | 'Family Partnership' | 'Cooperative Member' | 'Commercial Lease';
+  farmType: 'Layer' | 'Broiler' | 'Dual-purpose' | 'Breeding & Hatchery';
+  ownerName: string;
+  createdAt: string;
+}
+
+export interface DailyFarmRecord {
+  id: string;
+  farmId: string;
+  houseId: string;
+  houseName: string;
+  flockId: string;
+  feedUsedKg: number;
+  feedType: 'Starter' | 'Grower' | 'Layer' | 'Finisher';
+  waterLiters: number;
+  mortalityCount: number;
+  healthObservation: string;
+  recordedBy: string;
+  recordedAt: string;
+}
+
+export interface FlockCycleHistory {
+  id: string;
+  farmId: string;
+  house: string;
+  breed: string;
+  productionType: string;
+  birdsPlaced: number;
+  mortalityCount: number;
+  harvestedCount: number;
+  avgLayPercent: number;
+  eggsTotal: number;
+  startedAt: string;
+  completedAt: string;
+  outcomeNote: string;
 }
 
 export interface FarmAlert {
@@ -576,6 +625,10 @@ export interface FarmExtensionState {
   herbalNetwork?: HerbalNetworkState;
   connect?: ConnectState;
   agriCredit?: AgriCreditState;
+  activeFarmId?: string;
+  registeredFarms?: RegisteredFarm[];
+  dailyFarmRecords?: DailyFarmRecord[];
+  flockHistory?: FlockCycleHistory[];
 }
 
 export interface FarmState {

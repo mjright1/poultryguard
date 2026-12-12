@@ -292,7 +292,7 @@ export function OverviewPage() {
                   className="overview-hero-cta"
                   icon={<ArrowRightRegular />}
                   iconPosition="after"
-                  onClick={() => navigate('/flocks')}
+                  onClick={() => navigate('/farms')}
                 >
                   Explore Your Farm
                 </Button>

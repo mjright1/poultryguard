@@ -54,6 +54,7 @@ import {
 } from '../localvoice/offlineStore';
 import { getHuaweiServiceStatuses } from '../cloud/huaweiAdapters';
 import { useFarm } from '../state/FarmProvider';
+import { resolveActiveFarmContext } from '../utils/farmContext';
 import { FormError, HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
 
 type LocalVoiceTab = 'assistant' | 'offline' | 'herbal';
@@ -70,6 +71,7 @@ interface BrowserSpeechRecognition {
 
 export function LocalVoicePage() {
   const { state, dispatch } = useFarm();
+  const farmCtx = resolveActiveFarmContext(state);
   const language: Language = state.settings.language;
   const country: CountryCode = state.settings.country ?? 'UG';
   const availableLanguages = getLanguagesForCountry(country);
@@ -196,7 +198,7 @@ export function LocalVoicePage() {
         description={t(language, 'vetDisclaimer')}
         heroImage="images/voice-phone.jpg"
         statusLabel={`${langMeta.nativeName} Active`}
-        statusDetail={`${savedOfflineIds.length} offline packs saved`}
+        statusDetail={`${savedOfflineIds.length} offline packs saved · ${farmCtx.contextSummary}`}
         primaryAction={<Button appearance="primary" icon={<LocalLanguageRegular />} onClick={() => setActiveTab('assistant')}>{t(language, 'submitQuestion')}</Button>}
         secondaryAction={<Button appearance="secondary" icon={<BookOpenRegular />} onClick={() => setActiveTab('offline')}>{t(language, 'offlineResources')} ({savedOfflineIds.length})</Button>}
       />

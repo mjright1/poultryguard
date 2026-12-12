@@ -45,6 +45,7 @@ import { HERBAL_REVIEW_STATUS_META, SEED_HERBAL_NETWORK } from '../herbal/herbal
 import { resolveLocalizedText } from '../i18n/translations';
 import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
+import { resolveActiveFarmContext } from '../utils/farmContext';
 import { currentTimeLabel, makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
 import { FormError, HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
@@ -72,6 +73,7 @@ const PRODUCT_CATEGORY_LABELS: Record<HerbalProductCategory, string> = {
 
 export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farmer' }) {
   const { state, dispatch } = useFarm();
+  const farmCtx = resolveActiveFarmContext(state);
   const { actor, can } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const language: Language = state.settings.language;
@@ -415,7 +417,7 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
         description="Plant identification is never treated as proof of treatment effectiveness. Only records approved for educational publication appear in farmer guidance and LocalVoice."
         heroImage="images/herbal-mortar.jpg"
         statusLabel={`${approvedCount} Approved Herbs`}
-        statusDetail={`${approvedProdCount} approved products`}
+        statusDetail={`${approvedProdCount} approved products · ${farmCtx.contextSummary}`}
         primaryAction={<Button appearance="primary" icon={<BookOpenRegular />} onClick={() => selectTab('repository')}>Knowledge Repository</Button>}
         secondaryAction={
           canSubmitHerb

@@ -3,6 +3,7 @@ import type {
   AgriCreditVoucher,
   AuditEvent,
   BiologicalCollateralCertificate,
+  DailyFarmRecord,
   DataAccessRequest,
   DeveloperApp,
   DeveloperLogEntry,
@@ -12,6 +13,7 @@ import type {
   FarmState,
   FarmExtensionState,
   Flock,
+  FlockCycleHistory,
   HealthEvent,
   HerbalFarmerQuestion,
   HerbalKnowledgeRecord,
@@ -22,7 +24,9 @@ import type {
   InstitutionalOrg,
   InstitutionIntegrationStatus,
   InstitutionVerificationStatus,
+  LocalUser,
   PartnerRequest,
+  RegisteredFarm,
   SyncItem,
   VisionSession,
   VoucherRedemption,
@@ -70,6 +74,12 @@ export type FarmAction =
   | { type: 'partner-request'; request: PartnerRequest; queueItem: SyncItem | null }
   | { type: 'update-settings'; settings: Partial<FarmSettings> }
   | { type: 'update-extension'; extension: FarmExtensionState; audit?: AuditEvent }
+  | { type: 'set-active-farm'; farmId: string; farmName: string }
+  | { type: 'register-farm'; farm: RegisteredFarm; audit: AuditEvent }
+  | { type: 'add-farm-record'; record: DailyFarmRecord; audit: AuditEvent }
+  | { type: 'update-house-monitoring'; houseId: string; temperature: number; humidity: number; waterLevelPercent: number; audit: AuditEvent }
+  | { type: 'assign-farm-staff'; staff: LocalUser; audit: AuditEvent }
+  | { type: 'complete-flock-cycle'; flockId: string; history: FlockCycleHistory; audit: AuditEvent }
   | { type: 'reset'; state: FarmState };
 
 export function farmReducer(state: FarmState, action: FarmAction): FarmState {
@@ -564,6 +574,89 @@ export function farmReducer(state: FarmState, action: FarmAction): FarmState {
         extension: action.extension,
         ...(action.audit ? { audit: [action.audit, ...state.audit] } : {}),
       };
+    case 'set-active-farm':
+      return {
+        ...state,
+        settings: { ...state.settings, farmName: action.farmName },
+        extension: { ...state.extension, activeFarmId: action.farmId },
+      };
+    case 'register-farm': {
+      const existing = state.extension.registeredFarms ?? [];
+      return {
+        ...state,
+        settings: { ...state.settings, farmName: action.farm.name },
+        extension: {
+          ...state.extension,
+          activeFarmId: action.farm.id,
+          registeredFarms: [action.farm, ...existing],
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'add-farm-record': {
+      const existing = state.extension.dailyFarmRecords ?? [];
+      return {
+        ...state,
+        flocks: state.flocks.map((f) =>
+          f.id === action.record.flockId && action.record.mortalityCount > 0
+            ? {
+                ...f,
+                birds: Math.max(0, f.birds - action.record.mortalityCount),
+                mortality: (f.mortality ?? 0) + action.record.mortalityCount,
+              }
+            : f,
+        ),
+        extension: {
+          ...state.extension,
+          dailyFarmRecords: [action.record, ...existing],
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'update-house-monitoring':
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          houses: state.extension.houses.map((h) =>
+            h.id === action.houseId
+              ? {
+                  ...h,
+                  temperature: action.temperature,
+                  humidity: action.humidity,
+                  waterLevelPercent: action.waterLevelPercent,
+                  maintenanceStatus: action.temperature >= 31 || action.humidity >= 75 || action.waterLevelPercent <= 25 ? 'Needs attention' : h.maintenanceStatus,
+                }
+              : h,
+          ),
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    case 'assign-farm-staff': {
+      const exists = state.extension.users.some((u) => u.id === action.staff.id);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          users: exists
+            ? state.extension.users.map((u) => (u.id === action.staff.id ? action.staff : u))
+            : [action.staff, ...state.extension.users],
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'complete-flock-cycle': {
+      const existingHistory = state.extension.flockHistory ?? [];
+      return {
+        ...state,
+        flocks: state.flocks.filter((f) => f.id !== action.flockId),
+        extension: {
+          ...state.extension,
+          flockHistory: [action.history, ...existingHistory],
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
     case 'reset':
       return action.state;
     default: {

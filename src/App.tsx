@@ -8,6 +8,7 @@ import { FarmProvider } from './state/FarmProvider';
 import { Body1, Skeleton, SkeletonItem } from '@fluentui/react-components';
 
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((module) => ({ default: module.OverviewPage })));
+const FarmManagementPage = lazy(() => import('./pages/FarmManagementPage').then((module) => ({ default: module.FarmManagementPage })));
 const FlocksPage = lazy(() => import('./pages/FlocksPage').then((module) => ({ default: module.FlocksPage })));
 const EggsPage = lazy(() => import('./pages/EggsPage').then((module) => ({ default: module.EggsPage })));
 const PredictPage = lazy(() => import('./pages/PredictPage').then((module) => ({ default: module.PredictPage })));
@@ -58,6 +59,7 @@ export default function App() {
               <Route path="/" element={<HomeRouter />} />
               <Route path="/auth" element={<AuthPage />} />
               <Route path="/overview" element={<ProtectedRoute resource="farm_records"><OverviewPage /></ProtectedRoute>} />
+              <Route path="/farms/:section?" element={<ProtectedRoute resource="farm_records"><FarmManagementPage /></ProtectedRoute>} />
               <Route path="/flocks" element={<ProtectedRoute resource="flock_records"><FlocksPage /></ProtectedRoute>} />
               <Route path="/houses" element={<ProtectedRoute resource="poultry_houses"><HousesPage /></ProtectedRoute>} />
               <Route path="/eggs" element={<ProtectedRoute resource="egg_ledger"><EggsPage /></ProtectedRoute>} />
