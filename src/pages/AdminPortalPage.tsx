@@ -180,6 +180,10 @@ export function AdminPortalPage() {
       ) : null}
 
       <Card className="content-card">
+        <div className="panel-color-bar panel-color-bar--green">
+          <span>Role-Based Access Control &amp; Platform Governance</span>
+          <Badge appearance="filled" color="success">{users.length} accounts · 15 roles</Badge>
+        </div>
         <TabList
           selectedValue={activeTab}
           onTabSelect={(_, d) => {

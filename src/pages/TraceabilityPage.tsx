@@ -183,6 +183,9 @@ export function TraceabilityPage() {
         eyebrow="CONSENT LEDGER · PURPOSE & DURATION BOUND"
         title="Every data share requires your explicit consent."
         description="Each permission names the exact organization, stated purpose, authorized data categories, and expiration duration."
+        heroImage="images/card-connect.jpg"
+        statusLabel={`${activeCount} Active Grants`}
+        statusDetail={`${pendingRequests.length} pending requests`}
         primaryAction={canApproveConsent ? <Button appearance="primary" icon={<AddRegular />} onClick={() => setCreateOpen(true)}>{t(language, 'newDisclosure')}</Button> : undefined}
         secondaryAction={<Button appearance="secondary" icon={<HistoryRegular />} onClick={() => setActiveTab('audit')}>{t(language, 'auditHistory')}</Button>}
       />
@@ -191,6 +194,10 @@ export function TraceabilityPage() {
 
       <div className="content-grid content-grid--trust">
         <Card className="trust-summary content-card">
+          <div className="panel-color-bar panel-color-bar--green">
+            <span>Farmer Consent Summary</span>
+            <Badge appearance="filled" color="success">{activeCount} active</Badge>
+          </div>
           <CardHeader header={<SectionHeading title="Sharing at a glance" icon={<ShieldCheckmarkRegular />} />} description="Active & pending consents" />
           <div className="metric-value">{activeCount}</div>
           <Caption1>Active institutional permissions · {pendingRequests.length} pending request(s)</Caption1>
@@ -206,6 +213,10 @@ export function TraceabilityPage() {
         </Card>
 
         <Card className="content-card">
+          <div className="panel-color-bar panel-color-bar--orange">
+            <span>Institutional Access Requests &amp; Audit Trail</span>
+            <Badge appearance="filled" color="warning">{pendingRequests.length} pending</Badge>
+          </div>
           <TabList selectedValue={activeTab} onTabSelect={(_, data) => setActiveTab(data.value as TrustTab)} className="page-tabs">
             <Tab value="requests" icon={<WarningRegular />}>Access Requests <Badge appearance="tint">{pendingRequests.length}</Badge></Tab>
             <Tab value="disclosures" icon={<ShieldCheckmarkRegular />}>Active Permissions <Badge appearance="tint">{state.disclosures.length}</Badge></Tab>

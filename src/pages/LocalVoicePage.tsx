@@ -192,12 +192,19 @@ export function LocalVoicePage() {
         eyebrow="ENGLISH · LUGANDA · RUNYANKOLE · RUTOORO"
         title={t(language, 'localVoice')}
         description={t(language, 'vetDisclaimer')}
+        heroImage="images/voice-phone.jpg"
+        statusLabel={`${langMeta.nativeName} Active`}
+        statusDetail={`${savedOfflineIds.length} offline packs saved`}
         primaryAction={<Button appearance="primary" icon={<LocalLanguageRegular />} onClick={() => setActiveTab('assistant')}>{t(language, 'submitQuestion')}</Button>}
         secondaryAction={<Button appearance="secondary" icon={<BookOpenRegular />} onClick={() => setActiveTab('offline')}>{t(language, 'offlineResources')} ({savedOfflineIds.length})</Button>}
       />
 
       {/* Country -> Language selector */}
       <Card className="content-card">
+        <div className="panel-color-bar panel-color-bar--blue">
+          <span>Regional Language &amp; Country Localization</span>
+          <Badge appearance="filled" color="informative">{langMeta.nativeName}</Badge>
+        </div>
         <CardHeader
           header={<SectionHeading title={`${t(language, 'country')} & ${t(language, 'language')}`} icon={<LocalLanguageRegular />} />}
           description={t(language, 'onlineOnlyNotice')}

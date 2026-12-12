@@ -70,6 +70,8 @@ export function PredictPage() {
         eyebrow="SYNTHETIC FARM PLANNING ESTIMATES"
         title="Plan ahead, then verify on site."
         description="These sample estimates support planning only. Compare them with current farm records before acting."
+        statusLabel="Planning Outlook"
+        statusDetail={`${state.flocks.length} active flocks`}
         primaryAction={<Button appearance="primary" icon={<FoodEggRegular />} onClick={() => navigate('/eggs')}>Open egg ledger</Button>}
         secondaryAction={<Button appearance="secondary" icon={<HeartPulseRegular />} onClick={() => setInspectionOpen(true)}>Record housing check</Button>}
       />

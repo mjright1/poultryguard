@@ -1,7 +1,9 @@
 import { Badge, Button, Card, Dropdown, Option } from '@fluentui/react-components';
 import {
   ArrowRightRegular,
+  ArrowSyncRegular,
   BookOpenRegular,
+  BuildingRegular,
   CalendarLtrRegular,
   CameraRegular,
   ChartMultipleRegular,
@@ -10,16 +12,26 @@ import {
   FoodEggRegular,
   LeafTwoRegular,
   LocalLanguageRegular,
+  ShieldCheckmarkRegular,
   ShoppingBagRegular,
   VideoClipRegular,
 } from '@fluentui/react-icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchLiveWeather, readCachedWeather, type LiveWeatherSnapshot, type WeatherIconKind } from '../api/weatherClient';
+import {
+  HeroPanel,
+  ModuleShowcaseCard,
+  SystemHealthPanel,
+  ValueChainStrip,
+} from '../components/PagePrimitives';
 import { GroupedDualBarChart, type DualBarPoint } from '../components/VisualCharts';
 import { calculateTrustScore } from '../finance/agriCredit';
+import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
+import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { LANGUAGE_METADATA } from '../i18n/translations';
 import type { Language } from '../api/types';
+import { ROLE_DEFINITIONS } from '../rbac/matrix';
 import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
 
@@ -110,6 +122,18 @@ function KpiBarnIcon() {
   );
 }
 
+function KpiUsersIcon() {
+  return (
+    <svg width="42" height="42" viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" fill="#eff6ff" />
+      <circle cx="20" cy="19" r="5" fill="#2563eb" />
+      <path d="M11 33c0-4.5 4-7.5 9-7.5s9 3 9 7.5" fill="#3b82f6" />
+      <circle cx="31" cy="20" r="4" fill="#60a5fa" />
+      <path d="M27 33c1-3.2 3.6-5.2 7-5.2 2.4 0 4.5 1.2 5 3.2" fill="#60a5fa" />
+    </svg>
+  );
+}
+
 function UgandaFlagMini() {
   return (
     <span className="ug-flag-mini" aria-hidden="true">
@@ -129,9 +153,10 @@ const QUICK_LANGS: Array<{ code: Language; label: string }> = [
 
 export function OverviewPage() {
   const { state, dispatch } = useFarm();
-  const { actor } = useAuth();
+  const { actor, users, can } = useAuth();
   const navigate = useNavigate();
 
+  const [viewMode, setViewMode] = useState<'farmer' | 'ecosystem'>('farmer');
   const [range, setRange] = useState<'7d' | '14d' | '30d'>('30d');
   const [liveWeather, setLiveWeather] = useState<LiveWeatherSnapshot | null>(() => readCachedWeather());
 
@@ -160,8 +185,13 @@ export function OverviewPage() {
   const healthyRatio = state.flocks.length
     ? state.flocks.filter((f) => f.health === 'Healthy').length / state.flocks.length
     : 1;
-  const activeFarmsCount = Math.max(1, state.extension.houses.length);
+  const activeHousesCount = Math.max(1, state.extension.houses.length);
   const trustScore = calculateTrustScore(state).score;
+  const queuedSync = state.syncQueue.filter((item) => item.status === 'Queued').length;
+  const visionSessions = state.extension.visionSessions ?? [];
+  const herbs = state.extension.herbalNetwork ?? SEED_HERBAL_NETWORK;
+  const connect = state.extension.connect ?? SEED_CONNECT_STATE;
+  const canManageAdmin = can('view', 'rbac_users_roles').allowed;
 
   const formattedDate = useMemo(() => {
     try {
@@ -193,7 +223,7 @@ export function OverviewPage() {
   }, [range, todayEggs, totalBirds]);
 
   const activityItems = useMemo(() => {
-    return state.audit.slice(0, 4).map((entry, idx) => {
+    return state.audit.slice(0, 5).map((entry, idx) => {
       const lower = `${entry.action} ${entry.detail}`.toLowerCase();
       let toneClass = 'activity-icon--green';
       let icon = <FoodEggRegular />;
@@ -223,299 +253,523 @@ export function OverviewPage() {
 
   return (
     <div className="dashboard-canvas">
-      {/* 1. Hero Banner + Date & Live Weather Stack */}
-      <section className="overview-top-grid" aria-label="Welcome and farm weather summary">
-        <div className="overview-hero-banner">
-          <img
-            src={assetUrl('images/hero-chickens.jpg')}
-            alt="Healthy brown hens in poultry house"
-            className="overview-hero-bg"
-          />
-          <div className="overview-hero-scrim" />
-          <div className="overview-hero-content">
-            <h1>Welcome back, {firstName}!</h1>
-            <p className="overview-hero-subtitle">Smarter Poultry Farming with FLOCKORA</p>
-            <Button
-              appearance="primary"
-              className="overview-hero-cta"
-              icon={<ArrowRightRegular />}
-              iconPosition="after"
-              onClick={() => navigate('/flocks')}
-            >
-              Explore Your Farm
-            </Button>
-          </div>
-          <div className="overview-hero-checklist" aria-label="Farm health indicators">
-            <div className="hero-check-pill">
-              <CheckmarkCircleFilled className="hero-check-icon" />
-              <span>{healthyRatio >= 0.8 ? 'Healthy Flock' : 'Monitor Flock Health'}</span>
-            </div>
-            <div className="hero-check-pill">
-              <CheckmarkCircleFilled className="hero-check-icon" />
-              <span>{avgLayTarget >= 75 ? 'Good Production' : 'Production Ramp'}</span>
-            </div>
-            <div className="hero-check-pill">
-              <CheckmarkCircleFilled className="hero-check-icon" />
-              <span>{trustScore >= 60 ? 'Growing Business' : 'Building Trust Score'}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="overview-side-widgets">
-          <Card className="overview-date-card">
-            <span className="overview-date-icon">
-              <CalendarLtrRegular />
-            </span>
-            <span className="overview-date-text">Today, {formattedDate}</span>
-          </Card>
-
-          <Card
-            className="overview-weather-card"
-            onClick={() => navigate('/weather')}
-            role="button"
-            tabIndex={0}
-            aria-label="Open weather forecast"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') navigate('/weather');
-            }}
+      {/* Mode Switcher Bar: Farmer Dashboard vs FLOCKORA Master Control Board */}
+      <div className="dashboard-mode-bar">
+        <div className="dashboard-mode-pills" role="tablist" aria-label="Dashboard view selector">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'farmer'}
+            className={viewMode === 'farmer' ? 'mode-pill-btn mode-pill-btn--active' : 'mode-pill-btn'}
+            onClick={() => setViewMode('farmer')}
           >
-            <div className="overview-weather-body">
-              <WeatherIllustration kind={liveWeather?.icon ?? 'partly-cloudy'} />
-              <div className="overview-weather-info">
-                <div className="overview-weather-temp">{displayTemp}°C</div>
-                <div className="overview-weather-cond">{displayCondition}</div>
-                <div className="overview-weather-loc">
-                  {displayWeatherLocation} · {liveWeather?.source === 'live-open-meteo' ? 'Live' : 'Cached'}
-                </div>
-              </div>
-            </div>
-          </Card>
+            Farmer Command View
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'ecosystem'}
+            className={viewMode === 'ecosystem' ? 'mode-pill-btn mode-pill-btn--active' : 'mode-pill-btn'}
+            onClick={() => setViewMode('ecosystem')}
+          >
+            FLOCKORA Master Control Board
+          </button>
         </div>
-      </section>
+        <Badge appearance="tint" color="success">
+          {ROLE_DEFINITIONS[actor?.activeRoleId ?? 'farmer'].name} · {state.settings.farmName}
+        </Badge>
+      </div>
 
-      {/* 2. 4 KPI Stat Cards */}
-      <section className="overview-kpi-grid" aria-label="Key farm statistics">
-        <Card className="kpi-stat-card" onClick={() => navigate('/flocks')}>
-          <KpiRoosterIcon />
-          <div className="kpi-stat-meta">
-            <span className="kpi-stat-label">Total Birds</span>
-            <strong className="kpi-stat-value">{totalBirds.toLocaleString()}</strong>
-            <span className="kpi-stat-delta kpi-delta--green">↑ {state.flocks.length} flocks</span>
-          </div>
-        </Card>
-
-        <Card className="kpi-stat-card" onClick={() => navigate('/eggs')}>
-          <KpiEggIcon />
-          <div className="kpi-stat-meta">
-            <span className="kpi-stat-label">Eggs Today</span>
-            <strong className="kpi-stat-value">{todayEggs.toLocaleString()}</strong>
-            <span className="kpi-stat-delta kpi-delta--amber">↑ {state.eggs.length} batches</span>
-          </div>
-        </Card>
-
-        <Card className="kpi-stat-card" onClick={() => navigate('/predict')}>
-          <KpiChartIcon />
-          <div className="kpi-stat-meta">
-            <span className="kpi-stat-label">Production Rate</span>
-            <strong className="kpi-stat-value">{avgLayTarget}%</strong>
-            <span className="kpi-stat-delta kpi-delta--blue">↑ Target average</span>
-          </div>
-        </Card>
-
-        <Card className="kpi-stat-card" onClick={() => navigate('/houses')}>
-          <KpiBarnIcon />
-          <div className="kpi-stat-meta">
-            <span className="kpi-stat-label">Active Houses</span>
-            <strong className="kpi-stat-value">{activeFarmsCount}</strong>
-            <span className="kpi-stat-delta kpi-delta--muted">— {state.settings.farmName}</span>
-          </div>
-        </Card>
-      </section>
-
-      {/* 3. 4 Featured Ecosystem Portal Cards */}
-      <section className="overview-portal-grid" aria-label="Core platform workspaces">
-        <Card className="feature-portal-card feature-card--vision">
-          <img src={assetUrl('images/card-camera.jpg')} alt="AI security camera" className="feature-portal-art" />
-          <div className="feature-portal-copy">
-            <h3>Computer Vision Centre</h3>
-            <p>Monitor your flock &amp; eggs with AI precision.</p>
-            <Button
-              appearance="primary"
-              size="small"
-              className="feature-btn feature-btn--blue"
-              icon={<ArrowRightRegular />}
-              iconPosition="after"
-              onClick={() => navigate('/vision')}
-            >
-              Open
-            </Button>
-          </div>
-        </Card>
-
-        <Card className="feature-portal-card feature-card--voice">
-          <img src={assetUrl('images/card-mic.jpg')} alt="LocalVoice microphone" className="feature-portal-art" />
-          <div className="feature-portal-copy">
-            <h3>LocalVoice</h3>
-            <p>Ask, learn and get help in your language.</p>
-            <Button
-              appearance="primary"
-              size="small"
-              className="feature-btn feature-btn--green"
-              icon={<ArrowRightRegular />}
-              iconPosition="after"
-              onClick={() => navigate('/localvoice')}
-            >
-              Talk Now
-            </Button>
-          </div>
-          <div className="feature-lang-stack" aria-label="Supported LocalVoice languages">
-            {QUICK_LANGS.map((lang) => (
-              <button
-                key={lang.code}
-                type="button"
-                className={state.settings.language === lang.code ? 'feature-lang-pill feature-lang-pill--active' : 'feature-lang-pill'}
-                onClick={() => {
-                  dispatch({ type: 'update-settings', settings: { language: lang.code } });
-                  navigate('/localvoice');
-                }}
-                title={`Switch to ${LANGUAGE_METADATA[lang.code].label}`}
-              >
-                <UgandaFlagMini />
-                <span>{lang.label}</span>
-              </button>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="feature-portal-card feature-card--herbal">
-          <img src={assetUrl('images/card-herbs.jpg')} alt="Medicinal poultry herbs" className="feature-portal-art" />
-          <div className="feature-portal-copy">
-            <h3>FLOCKORA Herbal Network</h3>
-            <p>Discover trusted herbal knowledge.</p>
-            <Button
-              appearance="primary"
-              size="small"
-              className="feature-btn feature-btn--indigo"
-              icon={<ArrowRightRegular />}
-              iconPosition="after"
-              onClick={() => navigate('/herbal')}
-            >
-              Explore
-            </Button>
-          </div>
-        </Card>
-
-        <Card className="feature-portal-card feature-card--connect">
-          <img src={assetUrl('images/card-connect.jpg')} alt="Value chain partnership" className="feature-portal-art" />
-          <div className="feature-portal-copy">
-            <h3>FLOCKORA Connect</h3>
-            <p>Partner, share and grow together.</p>
-            <Button
-              appearance="primary"
-              size="small"
-              className="feature-btn feature-btn--amber"
-              icon={<ArrowRightRegular />}
-              iconPosition="after"
-              onClick={() => navigate('/partners')}
-            >
-              Connect
-            </Button>
-          </div>
-        </Card>
-      </section>
-
-      {/* 4. Bottom Analytics, Recent Activity & Quick Actions */}
-      <section className="overview-bottom-grid" aria-label="Performance charts, activity feed, and quick actions">
-        <Card className="bottom-panel-card">
-          <div className="bottom-panel-head">
-            <div className="bottom-panel-title">
-              <ChartMultipleRegular className="bottom-title-icon" />
-              <strong>Farm Performance</strong>
-            </div>
-            <Dropdown
-              size="small"
-              aria-label="Select date range"
-              className="range-dropdown"
-              value={range === '7d' ? 'Last 7 Days' : range === '14d' ? 'Last 14 Days' : 'Last 30 Days'}
-              selectedOptions={[range]}
-              onOptionSelect={(_, d) => {
-                if (d.optionValue === '7d' || d.optionValue === '14d' || d.optionValue === '30d') {
-                  setRange(d.optionValue);
-                }
-              }}
-            >
-              <Option value="7d" text="Last 7 Days">Last 7 Days</Option>
-              <Option value="14d" text="Last 14 Days">Last 14 Days</Option>
-              <Option value="30d" text="Last 30 Days">Last 30 Days</Option>
-            </Dropdown>
-          </div>
-          <GroupedDualBarChart
-            title="Farm Performance (Eggs vs Birds)"
-            primaryLabel="Eggs"
-            secondaryLabel="Birds Index"
-            data={performanceSeries}
-          />
-        </Card>
-
-        <Card className="bottom-panel-card">
-          <div className="bottom-panel-head">
-            <div className="bottom-panel-title">
-              <span className="activity-clock-dot" aria-hidden="true">◷</span>
-              <strong>Recent Activity</strong>
-            </div>
-            <button type="button" className="view-all-link" onClick={() => navigate('/sync')}>
-              View All →
-            </button>
-          </div>
-          <div className="activity-feed-list">
-            {activityItems.map((item) => (
-              <div key={item.id} className="activity-feed-row">
-                <span className={`activity-icon ${item.toneClass}`}>{item.icon}</span>
-                <div className="activity-feed-text">
-                  <strong>{item.title}</strong>
-                  <span>{item.time} · {item.subtitle}</span>
-                </div>
-                <Badge appearance="outline" size="small" color="subtle">Logged</Badge>
+      {viewMode === 'farmer' ? (
+        <>
+          {/* 1. Hero Banner + Date & Live Weather Stack */}
+          <section className="overview-top-grid" aria-label="Welcome and farm weather summary">
+            <div className="overview-hero-banner">
+              <img
+                src={assetUrl('images/hero-chickens.jpg')}
+                alt="Healthy brown hens in poultry house"
+                className="overview-hero-bg"
+              />
+              <div className="overview-hero-scrim" />
+              <div className="overview-hero-content">
+                <h1>Welcome back, {firstName}!</h1>
+                <p className="overview-hero-subtitle">Smarter Poultry Farming with FLOCKORA</p>
+                <Button
+                  appearance="primary"
+                  className="overview-hero-cta"
+                  icon={<ArrowRightRegular />}
+                  iconPosition="after"
+                  onClick={() => navigate('/flocks')}
+                >
+                  Explore Your Farm
+                </Button>
               </div>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="bottom-panel-card">
-          <div className="bottom-panel-head">
-            <div className="bottom-panel-title">
-              <FlashRegular style={{ color: '#eab308' }} />
-              <strong>Quick Actions</strong>
+              <div className="overview-hero-checklist" aria-label="Farm health indicators">
+                <div className="hero-check-pill">
+                  <CheckmarkCircleFilled className="hero-check-icon" />
+                  <span>{healthyRatio >= 0.8 ? 'Healthy Flock' : 'Monitor Flock Health'}</span>
+                </div>
+                <div className="hero-check-pill">
+                  <CheckmarkCircleFilled className="hero-check-icon" />
+                  <span>{avgLayTarget >= 75 ? 'Good Production' : 'Production Ramp'}</span>
+                </div>
+                <div className="hero-check-pill">
+                  <CheckmarkCircleFilled className="hero-check-icon" />
+                  <span>{trustScore >= 60 ? 'Growing Business' : 'Building Trust Score'}</span>
+                </div>
+              </div>
             </div>
-          </div>
-          <div className="quick-actions-grid">
-            <button type="button" className="quick-tile quick-tile--egg" onClick={() => navigate('/eggs?action=capture')}>
-              <span className="quick-tile-icon"><FoodEggRegular /></span>
-              <span>Record Eggs</span>
-            </button>
-            <button type="button" className="quick-tile quick-tile--vision" onClick={() => navigate('/vision?tab=flock')}>
-              <span className="quick-tile-icon"><CameraRegular /></span>
-              <span>Analyse Flock</span>
-            </button>
-            <button type="button" className="quick-tile quick-tile--voice" onClick={() => navigate('/localvoice')}>
-              <span className="quick-tile-icon"><LocalLanguageRegular /></span>
-              <span>Ask LocalVoice</span>
-            </button>
-            <button type="button" className="quick-tile quick-tile--herbs" onClick={() => navigate('/herbal')}>
-              <span className="quick-tile-icon"><LeafTwoRegular /></span>
-              <span>View Herbs</span>
-            </button>
-            <button type="button" className="quick-tile quick-tile--market" onClick={() => navigate('/market?tab=inputs')}>
-              <span className="quick-tile-icon"><ShoppingBagRegular /></span>
-              <span>Buy Inputs</span>
-            </button>
-            <button type="button" className="quick-tile quick-tile--reports" onClick={() => navigate('/predict')}>
-              <span className="quick-tile-icon"><BookOpenRegular /></span>
-              <span>View Reports</span>
-            </button>
-          </div>
-        </Card>
-      </section>
+
+            <div className="overview-side-widgets">
+              <Card className="overview-date-card">
+                <span className="overview-date-icon">
+                  <CalendarLtrRegular />
+                </span>
+                <span className="overview-date-text">Today, {formattedDate}</span>
+              </Card>
+
+              <Card
+                className="overview-weather-card"
+                onClick={() => navigate('/weather')}
+                role="button"
+                tabIndex={0}
+                aria-label="Open weather forecast"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') navigate('/weather');
+                }}
+              >
+                <div className="overview-weather-body">
+                  <WeatherIllustration kind={liveWeather?.icon ?? 'partly-cloudy'} />
+                  <div className="overview-weather-info">
+                    <div className="overview-weather-temp">{displayTemp}°C</div>
+                    <div className="overview-weather-cond">{displayCondition}</div>
+                    <div className="overview-weather-loc">
+                      {displayWeatherLocation} · {liveWeather?.source === 'live-open-meteo' ? 'Live' : 'Cached'}
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            </div>
+          </section>
+
+          {/* 2. 4 KPI Stat Cards */}
+          <section className="overview-kpi-grid" aria-label="Key farm statistics">
+            <Card className="kpi-stat-card" onClick={() => navigate('/flocks')}>
+              <KpiRoosterIcon />
+              <div className="kpi-stat-meta">
+                <span className="kpi-stat-label">Total Birds</span>
+                <strong className="kpi-stat-value">{totalBirds.toLocaleString()}</strong>
+                <span className="kpi-stat-delta kpi-delta--green">↑ {state.flocks.length} flocks</span>
+              </div>
+            </Card>
+
+            <Card className="kpi-stat-card" onClick={() => navigate('/eggs')}>
+              <KpiEggIcon />
+              <div className="kpi-stat-meta">
+                <span className="kpi-stat-label">Eggs Today</span>
+                <strong className="kpi-stat-value">{todayEggs.toLocaleString()}</strong>
+                <span className="kpi-stat-delta kpi-delta--amber">↑ {state.eggs.length} batches</span>
+              </div>
+            </Card>
+
+            <Card className="kpi-stat-card" onClick={() => navigate('/predict')}>
+              <KpiChartIcon />
+              <div className="kpi-stat-meta">
+                <span className="kpi-stat-label">Production Rate</span>
+                <strong className="kpi-stat-value">{avgLayTarget}%</strong>
+                <span className="kpi-stat-delta kpi-delta--blue">↑ Target average</span>
+              </div>
+            </Card>
+
+            <Card className="kpi-stat-card" onClick={() => navigate('/houses')}>
+              <KpiBarnIcon />
+              <div className="kpi-stat-meta">
+                <span className="kpi-stat-label">Active Houses</span>
+                <strong className="kpi-stat-value">{activeHousesCount}</strong>
+                <span className="kpi-stat-delta kpi-delta--muted">— {state.settings.farmName}</span>
+              </div>
+            </Card>
+          </section>
+
+          {/* 3. 4 Featured Ecosystem Portal Cards */}
+          <section className="overview-portal-grid" aria-label="Core platform workspaces">
+            <Card className="feature-portal-card feature-card--vision">
+              <img src={assetUrl('images/card-camera.jpg')} alt="AI security camera" className="feature-portal-art" />
+              <div className="feature-portal-copy">
+                <h3>Computer Vision Centre</h3>
+                <p>Monitor your flock &amp; eggs with AI precision.</p>
+                <Button
+                  appearance="primary"
+                  size="small"
+                  className="feature-btn feature-btn--blue"
+                  icon={<ArrowRightRegular />}
+                  iconPosition="after"
+                  onClick={() => navigate('/vision')}
+                >
+                  Open
+                </Button>
+              </div>
+            </Card>
+
+            <Card className="feature-portal-card feature-card--voice">
+              <img src={assetUrl('images/card-mic.jpg')} alt="LocalVoice microphone" className="feature-portal-art" />
+              <div className="feature-portal-copy">
+                <h3>LocalVoice</h3>
+                <p>Ask, learn and get help in your language.</p>
+                <Button
+                  appearance="primary"
+                  size="small"
+                  className="feature-btn feature-btn--green"
+                  icon={<ArrowRightRegular />}
+                  iconPosition="after"
+                  onClick={() => navigate('/localvoice')}
+                >
+                  Talk Now
+                </Button>
+              </div>
+              <div className="feature-lang-stack" aria-label="Supported LocalVoice languages">
+                {QUICK_LANGS.map((lang) => (
+                  <button
+                    key={lang.code}
+                    type="button"
+                    className={state.settings.language === lang.code ? 'feature-lang-pill feature-lang-pill--active' : 'feature-lang-pill'}
+                    onClick={() => {
+                      dispatch({ type: 'update-settings', settings: { language: lang.code } });
+                      navigate('/localvoice');
+                    }}
+                    title={`Switch to ${LANGUAGE_METADATA[lang.code].label}`}
+                  >
+                    <UgandaFlagMini />
+                    <span>{lang.label}</span>
+                  </button>
+                ))}
+              </div>
+            </Card>
+
+            <Card className="feature-portal-card feature-card--herbal">
+              <img src={assetUrl('images/card-herbs.jpg')} alt="Medicinal poultry herbs" className="feature-portal-art" />
+              <div className="feature-portal-copy">
+                <h3>FLOCKORA Herbal Network</h3>
+                <p>Discover trusted herbal knowledge.</p>
+                <Button
+                  appearance="primary"
+                  size="small"
+                  className="feature-btn feature-btn--indigo"
+                  icon={<ArrowRightRegular />}
+                  iconPosition="after"
+                  onClick={() => navigate('/herbal')}
+                >
+                  Explore
+                </Button>
+              </div>
+            </Card>
+
+            <Card className="feature-portal-card feature-card--connect">
+              <img src={assetUrl('images/card-connect.jpg')} alt="Value chain partnership" className="feature-portal-art" />
+              <div className="feature-portal-copy">
+                <h3>FLOCKORA Connect</h3>
+                <p>Partner, share and grow together.</p>
+                <Button
+                  appearance="primary"
+                  size="small"
+                  className="feature-btn feature-btn--amber"
+                  icon={<ArrowRightRegular />}
+                  iconPosition="after"
+                  onClick={() => navigate('/partners')}
+                >
+                  Connect
+                </Button>
+              </div>
+            </Card>
+          </section>
+
+          {/* 4. Bottom Analytics, Recent Activity & Quick Actions */}
+          <section className="overview-bottom-grid" aria-label="Performance charts, activity feed, and quick actions">
+            <Card className="bottom-panel-card">
+              <div className="bottom-panel-head">
+                <div className="bottom-panel-title">
+                  <ChartMultipleRegular className="bottom-title-icon" />
+                  <strong>Farm Performance</strong>
+                </div>
+                <Dropdown
+                  size="small"
+                  aria-label="Select date range"
+                  className="range-dropdown"
+                  value={range === '7d' ? 'Last 7 Days' : range === '14d' ? 'Last 14 Days' : 'Last 30 Days'}
+                  selectedOptions={[range]}
+                  onOptionSelect={(_, d) => {
+                    if (d.optionValue === '7d' || d.optionValue === '14d' || d.optionValue === '30d') {
+                      setRange(d.optionValue);
+                    }
+                  }}
+                >
+                  <Option value="7d" text="Last 7 Days">Last 7 Days</Option>
+                  <Option value="14d" text="Last 14 Days">Last 14 Days</Option>
+                  <Option value="30d" text="Last 30 Days">Last 30 Days</Option>
+                </Dropdown>
+              </div>
+              <GroupedDualBarChart
+                title="Farm Performance (Eggs vs Birds)"
+                primaryLabel="Eggs"
+                secondaryLabel="Birds Index"
+                data={performanceSeries}
+              />
+            </Card>
+
+            <Card className="bottom-panel-card">
+              <div className="bottom-panel-head">
+                <div className="bottom-panel-title">
+                  <span className="activity-clock-dot" aria-hidden="true">◷</span>
+                  <strong>Recent Activity</strong>
+                </div>
+                <button type="button" className="view-all-link" onClick={() => navigate('/sync')}>
+                  View All →
+                </button>
+              </div>
+              <div className="activity-feed-list">
+                {activityItems.slice(0, 4).map((item) => (
+                  <div key={item.id} className="activity-feed-row">
+                    <span className={`activity-icon ${item.toneClass}`}>{item.icon}</span>
+                    <div className="activity-feed-text">
+                      <strong>{item.title}</strong>
+                      <span>{item.time} · {item.subtitle}</span>
+                    </div>
+                    <Badge appearance="outline" size="small" color="subtle">Logged</Badge>
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            <Card className="bottom-panel-card">
+              <div className="bottom-panel-head">
+                <div className="bottom-panel-title">
+                  <FlashRegular style={{ color: '#eab308' }} />
+                  <strong>Quick Actions</strong>
+                </div>
+              </div>
+              <div className="quick-actions-grid">
+                <button type="button" className="quick-tile quick-tile--egg" onClick={() => navigate('/eggs?action=capture')}>
+                  <span className="quick-tile-icon"><FoodEggRegular /></span>
+                  <span>Record Eggs</span>
+                </button>
+                <button type="button" className="quick-tile quick-tile--vision" onClick={() => navigate('/vision?tab=flock')}>
+                  <span className="quick-tile-icon"><CameraRegular /></span>
+                  <span>Analyse Flock</span>
+                </button>
+                <button type="button" className="quick-tile quick-tile--voice" onClick={() => navigate('/localvoice')}>
+                  <span className="quick-tile-icon"><LocalLanguageRegular /></span>
+                  <span>Ask LocalVoice</span>
+                </button>
+                <button type="button" className="quick-tile quick-tile--herbs" onClick={() => navigate('/herbal')}>
+                  <span className="quick-tile-icon"><LeafTwoRegular /></span>
+                  <span>View Herbs</span>
+                </button>
+                <button type="button" className="quick-tile quick-tile--market" onClick={() => navigate('/market?tab=inputs')}>
+                  <span className="quick-tile-icon"><ShoppingBagRegular /></span>
+                  <span>Buy Inputs</span>
+                </button>
+                <button type="button" className="quick-tile quick-tile--reports" onClick={() => navigate('/predict')}>
+                  <span className="quick-tile-icon"><BookOpenRegular /></span>
+                  <span>View Reports</span>
+                </button>
+              </div>
+            </Card>
+          </section>
+        </>
+      ) : (
+        /* Master Ecosystem Board View */
+        <>
+          <HeroPanel
+            eyebrow="FLOCKORA MASTER CONTROL BOARD"
+            title="FLOCKORA Master Control Board"
+            description="Your complete poultry ecosystem at a glance — vision, multilingual knowledge, herbal research, partner integrations, offline sync, and role access."
+            statusLabel={state.settings.offlineMode ? 'Offline Active' : 'System Online'}
+            statusDetail={`Queue: ${queuedSync} waiting`}
+          />
+
+          <section className="overview-kpi-grid" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }} aria-label="Ecosystem summary KPIs">
+            <Card className="kpi-stat-card" onClick={() => navigate('/flocks')}>
+              <KpiRoosterIcon />
+              <div className="kpi-stat-meta">
+                <span className="kpi-stat-label">Total Birds</span>
+                <strong className="kpi-stat-value">{totalBirds.toLocaleString()}</strong>
+                <span className="kpi-stat-delta kpi-delta--green">↑ {state.flocks.length} flocks</span>
+              </div>
+            </Card>
+            <Card className="kpi-stat-card" onClick={() => navigate('/eggs')}>
+              <KpiEggIcon />
+              <div className="kpi-stat-meta">
+                <span className="kpi-stat-label">Eggs Today</span>
+                <strong className="kpi-stat-value">{todayEggs.toLocaleString()}</strong>
+                <span className="kpi-stat-delta kpi-delta--amber">↑ {state.eggs.length} batches</span>
+              </div>
+            </Card>
+            <Card className="kpi-stat-card" onClick={() => navigate('/houses')}>
+              <KpiBarnIcon />
+              <div className="kpi-stat-meta">
+                <span className="kpi-stat-label">Poultry Houses</span>
+                <strong className="kpi-stat-value">{activeHousesCount}</strong>
+                <span className="kpi-stat-delta kpi-delta--muted">Kawempe</span>
+              </div>
+            </Card>
+            <Card className="kpi-stat-card" onClick={() => navigate(canManageAdmin ? '/admin' : '/auth')}>
+              <KpiUsersIcon />
+              <div className="kpi-stat-meta">
+                <span className="kpi-stat-label">Stakeholder Accounts</span>
+                <strong className="kpi-stat-value">{users.length}</strong>
+                <span className="kpi-stat-delta kpi-delta--blue">15 roles</span>
+              </div>
+            </Card>
+            <Card className="kpi-stat-card" onClick={() => navigate('/sync')}>
+              <ArrowSyncRegular style={{ fontSize: 30, color: '#1b8c3f' }} />
+              <div className="kpi-stat-meta">
+                <span className="kpi-stat-label">Sync Status</span>
+                <strong className="kpi-stat-value" style={{ fontSize: 18 }}>
+                  {queuedSync === 0 ? 'Up to date' : `${queuedSync} queued`}
+                </strong>
+                <span className="kpi-stat-delta kpi-delta--green">IndexedDB</span>
+              </div>
+            </Card>
+          </section>
+
+          <section className="master-board-layout" aria-label="Ecosystem core modules and system health">
+            <div className="module-showcase-grid">
+              <ModuleShowcaseCard
+                title="1. Computer Vision Centre"
+                subtitle="Flock Vision & Egg Vision"
+                badgeText="Active"
+                tone="green"
+                image="images/vision-detected.jpg"
+                imageAlt="Poultry computer vision detection preview"
+                icon={<CameraRegular />}
+                stats={[
+                  { label: 'CV Sessions', value: String(visionSessions.length) },
+                  { label: 'Eggs Counted', value: todayEggs.toLocaleString() },
+                ]}
+                actionLabel="Open Vision Centre"
+                onAction={() => navigate('/vision')}
+              />
+
+              <ModuleShowcaseCard
+                title="2. LocalVoice"
+                subtitle="Multilingual Poultry Assistant"
+                badgeText="Active"
+                tone="blue"
+                image="images/voice-phone.jpg"
+                imageAlt="LocalVoice multilingual mobile interface"
+                icon={<LocalLanguageRegular />}
+                stats={[
+                  { label: 'Languages', value: '4' },
+                  { label: 'Offline Packs', value: 'Saved Local' },
+                ]}
+                actionLabel="Open LocalVoice"
+                onAction={() => navigate('/localvoice')}
+              />
+
+              <ModuleShowcaseCard
+                title="3. Herbal Network"
+                subtitle="Herbal Knowledge & Research"
+                badgeText="Active"
+                tone="purple"
+                image="images/herbal-mortar.jpg"
+                imageAlt="Ethnoveterinary herbal research mortar"
+                icon={<LeafTwoRegular />}
+                stats={[
+                  { label: 'Herb Records', value: String(herbs.records.length) },
+                  { label: 'Research Projects', value: String(herbs.researchProjects.length) },
+                ]}
+                actionLabel="Open Herbal Network"
+                onAction={() => navigate('/herbal')}
+              />
+
+              <ModuleShowcaseCard
+                title="4. FLOCKORA Connect"
+                subtitle="Institutions & Partner Services"
+                badgeText="Active"
+                tone="orange"
+                image="images/card-connect.jpg"
+                imageAlt="Value chain institutional partners"
+                icon={<BuildingRegular />}
+                stats={[
+                  { label: 'Partners', value: String(connect.organizations.length) },
+                  { label: 'Consent Requests', value: String(connect.accessRequests.length) },
+                ]}
+                actionLabel="Open Connect"
+                onAction={() => navigate('/partners')}
+              />
+
+              <ModuleShowcaseCard
+                title="5. Platform Foundation"
+                subtitle="Offline Storage & Synchronization"
+                badgeText="Active"
+                tone="slate"
+                image="images/server-shield.jpg"
+                imageAlt="Platform storage and sync foundation"
+                icon={<ArrowSyncRegular />}
+                stats={[
+                  { label: 'Local Store', value: 'IndexedDB' },
+                  { label: 'Sync Queue', value: String(queuedSync) },
+                ]}
+                actionLabel="View System Status"
+                onAction={() => navigate('/sync')}
+              />
+
+              <ModuleShowcaseCard
+                title="6. Role-Based Access Control"
+                subtitle="Secure Access & Permissions"
+                badgeText="Active"
+                tone="emerald"
+                image="images/server-shield.jpg"
+                imageAlt="Role-based access control shield"
+                icon={<ShieldCheckmarkRegular />}
+                stats={[
+                  { label: 'Roles', value: String(Object.keys(ROLE_DEFINITIONS).length) },
+                  { label: 'Active Users', value: String(users.filter((u) => u.status === 'active').length) },
+                ]}
+                actionLabel="Manage Access"
+                onAction={() => navigate(canManageAdmin ? '/admin' : '/auth')}
+              />
+            </div>
+
+            <div className="master-right-rail">
+              <Card className="bottom-panel-card">
+                <div className="bottom-panel-head">
+                  <div className="bottom-panel-title">
+                    <span className="activity-clock-dot" aria-hidden="true">◷</span>
+                    <strong>Recent Activity</strong>
+                  </div>
+                  <button type="button" className="view-all-link" onClick={() => navigate('/sync')}>
+                    View All →
+                  </button>
+                </div>
+                <div className="activity-feed-list">
+                  {activityItems.map((item) => (
+                    <div key={item.id} className="activity-feed-row">
+                      <span className={`activity-icon ${item.toneClass}`}>{item.icon}</span>
+                      <div className="activity-feed-text">
+                        <strong>{item.title}</strong>
+                        <span>{item.time} · {item.subtitle}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+
+              <SystemHealthPanel
+                items={[
+                  { label: 'Frontend PWA', status: 'Healthy', healthy: true },
+                  { label: 'Weather API', status: liveWeather?.source === 'live-open-meteo' ? 'Live' : 'Cached', healthy: true },
+                  { label: 'Browser Vision', status: 'Ready', healthy: true },
+                  { label: 'Offline Store', status: 'IndexedDB', healthy: true },
+                ]}
+              />
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* 5. Poultry Value Chain Strip shown across bottom */}
+      <ValueChainStrip />
     </div>
   );
 }

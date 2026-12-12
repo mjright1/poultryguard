@@ -127,6 +127,9 @@ export function SyncPage() {
         eyebrow="DEVICE SYNC STATUS"
         title={state.settings.offlineMode ? 'You’re working offline.' : 'Your local queue is ready.'}
         description={state.settings.offlineMode ? 'New updates stay on this device until offline mode is turned off.' : 'Review pending records and sync only after resolving conflicts.'}
+        heroImage="images/server-shield.jpg"
+        statusLabel={state.settings.offlineMode ? 'Offline Active' : 'IndexedDB Ready'}
+        statusDetail={`${queued.length} queued · ${synced.length} synced`}
         primaryAction={<Button appearance="primary" icon={<ArrowSyncRegular />} disabled={state.settings.offlineMode} onClick={() => void syncNow()}>{t(language, 'syncNow')}</Button>}
         secondaryAction={<Button appearance="secondary" icon={<WarningRegular />} disabled={!conflicted.length} onClick={() => setConflict(conflicted[0] ?? null)}>{t(language, 'resolveConflict')}</Button>}
       />
@@ -146,6 +149,10 @@ export function SyncPage() {
       {message ? <div className="inline-success" role="status">{message}</div> : null}
       <div className="sync-columns">
         <Card className="content-card">
+          <div className="panel-color-bar panel-color-bar--green">
+            <span>Field Activity Entry</span>
+            <Badge appearance="filled" color="success">Offline-safe</Badge>
+          </div>
           <CardHeader header={<SectionHeading title="Add field activity" icon={<WifiOffRegular />} />} description={state.settings.offlineMode ? 'Save an activity to the local sync queue.' : 'Turn on offline mode to queue new field activity.'} />
           <form className="page-form" onSubmit={enqueueActivity}>
             <Field label="Activity name" required><Input value={activity} onChange={(_, data) => setActivity(data.value)} placeholder="e.g. Water line inspection" /></Field>
@@ -157,6 +164,10 @@ export function SyncPage() {
           </form>
         </Card>
         <Card className="content-card">
+          <div className="panel-color-bar panel-color-bar--slate">
+            <span>Offline Sync Queue &amp; Conflict Log</span>
+            <Badge appearance="filled" color="informative">{queued.length} waiting</Badge>
+          </div>
           <CardHeader header={<SectionHeading title="Sync queue" icon={<ArrowSyncRegular />} />} description="Review updates saved on this device." />
           <TabList selectedValue={activeTab} onTabSelect={(_, data) => {
             if (data.value === 'queue' || data.value === 'activity') setActiveTab(data.value);

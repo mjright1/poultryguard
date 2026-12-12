@@ -377,6 +377,9 @@ export function VisionCentrePage() {
         eyebrow="FLOCK VISION & EGG VISION · HUMAN-IN-THE-LOOP"
         title="Accurate session counting, never fabricated."
         description="Tracking IDs are temporary and scoped to a single session only. Original CV counts and human-reviewed counts are preserved side by side."
+        heroImage="images/vision-detected.jpg"
+        statusLabel={health?.reachable ? 'FastAPI CV Active' : 'Browser COCO-SSD Ready'}
+        statusDetail={`${sessions.length} sessions recorded`}
         primaryAction={<Button appearance="primary" icon={<PeopleRegular />} onClick={() => setMode('flock_vision')}>Flock Vision</Button>}
         secondaryAction={<Button appearance="secondary" icon={<FoodEggRegular />} onClick={() => setMode('egg_vision')}>Egg Vision</Button>}
       />
@@ -421,6 +424,10 @@ export function VisionCentrePage() {
         <div className="two-column-form-layout" style={{ marginTop: 14 }}>
           {/* Left column: Capture / Upload / Configuration */}
           <Card className="form-panel">
+            <div className="panel-color-bar panel-color-bar--green">
+              <span>{mode === 'flock_vision' ? 'Flock Vision Input' : 'Egg Vision Input'}</span>
+              <Badge appearance="filled" color="success">Active</Badge>
+            </div>
             <CardHeader
               header={<SectionHeading title={mode === 'flock_vision' ? 'Flock Vision Session' : 'Egg Vision Session'} icon={<VideoClipRegular />} />}
               description={
@@ -561,6 +568,10 @@ export function VisionCentrePage() {
 
           {/* Right column: Video Preview + Bounding Box / Tracking Overlay */}
           <Card className="ledger-panel">
+            <div className="panel-color-bar panel-color-bar--blue">
+              <span>AI Frame Preview &amp; Bounding Box Inspector</span>
+              <Badge appearance="filled" color="informative">Live Canvas</Badge>
+            </div>
             <CardHeader
               header={<SectionHeading title="Video Preview & Detection Overlay" icon={<ShieldCheckmarkRegular />} />}
               description="Displays uploaded video frames, Egg Vision collection zone, and temporary session bounding boxes when a trained model is installed."

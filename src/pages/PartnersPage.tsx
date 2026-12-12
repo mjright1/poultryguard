@@ -47,7 +47,7 @@ import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
 import { makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
-import { DataRegion, HeroPanel, PageTitle, FormError, SectionHeading } from '../components/PagePrimitives';
+import { DataRegion, HeroPanel, PageTitle, FormError, SectionHeading, ValueChainStrip } from '../components/PagePrimitives';
 
 type DirectoryFilter = 'all' | 'finance' | 'supply' | 'vet_lab' | 'public_research' | 'tech';
 
@@ -212,9 +212,42 @@ export function PartnersPage() {
         eyebrow="INSTITUTIONAL CONNECTION LAYER · YOU’RE IN CONTROL"
         title="Verified organizations, explicit consent, independent decisions."
         description="Browse government agencies, banks, SACCOs, insurers, buyers, hatcheries, feed suppliers, vets, labs, research institutions, NGOs, and tech providers."
+        statusLabel={`${connect.organizations.length} Institutions`}
+        statusDetail={`${connect.accessRequests.filter((r) => r.status === 'pending').length} pending consent requests`}
         primaryAction={<Button appearance="primary" icon={<PeopleRegular />} onClick={() => navigate('/traceability')}>{t(language, 'manageAccess')}</Button>}
         secondaryAction={<Button appearance="secondary" icon={<ArrowRightRegular />} onClick={() => setRegisterOpen(true)}>Register Organization</Button>}
       />
+
+      <section className="metric-grid" aria-label="Institutional Connect metrics">
+        <Card className="kpi-stat-card">
+          <div className="kpi-stat-meta">
+            <span className="kpi-stat-label">Directory Partners</span>
+            <strong className="kpi-stat-value">{connect.organizations.length}</strong>
+            <span className="kpi-stat-delta kpi-delta--green">{connect.organizations.filter((o) => o.verificationStatus === 'verified').length} verified</span>
+          </div>
+        </Card>
+        <Card className="kpi-stat-card" onClick={() => navigate('/traceability')}>
+          <div className="kpi-stat-meta">
+            <span className="kpi-stat-label">Consent Requests</span>
+            <strong className="kpi-stat-value">{connect.accessRequests.length}</strong>
+            <span className="kpi-stat-delta kpi-delta--amber">Farmer controlled</span>
+          </div>
+        </Card>
+        <Card className="kpi-stat-card">
+          <div className="kpi-stat-meta">
+            <span className="kpi-stat-label">Active Data Grants</span>
+            <strong className="kpi-stat-value">{state.disclosures.filter((d) => d.status !== 'Revoked').length}</strong>
+            <span className="kpi-stat-delta kpi-delta--blue">Scoped disclosures</span>
+          </div>
+        </Card>
+        <Card className="kpi-stat-card">
+          <div className="kpi-stat-meta">
+            <span className="kpi-stat-label">Saved Requests</span>
+            <strong className="kpi-stat-value">{state.partnerRequests.length}</strong>
+            <span className="kpi-stat-delta kpi-delta--muted">Local review log</span>
+          </div>
+        </Card>
+      </section>
 
       <MessageBar intent="warning">
         <WarningRegular />
@@ -227,6 +260,10 @@ export function PartnersPage() {
       {confirmation ? <div className="inline-success" role="status">{confirmation}</div> : null}
 
       <Card className="content-card">
+        <div className="panel-color-bar panel-color-bar--orange">
+          <span>{t(language, 'partnerDirectory')} · Verified Stakeholder Ecosystem</span>
+          <Badge appearance="filled" color="success">{visibleOrgs.length} shown</Badge>
+        </div>
         <TabList
           selectedValue={filter}
           onTabSelect={(_, data) => setFilter(data.value as DirectoryFilter)}
@@ -304,6 +341,10 @@ export function PartnersPage() {
       </Card>
 
       <Card className="content-card">
+        <div className="panel-color-bar panel-color-bar--green">
+          <span>Recent Simulated Connection Requests</span>
+          <Badge appearance="filled" color="informative">{state.partnerRequests.length} logged</Badge>
+        </div>
         <CardHeader
           header={<SectionHeading title="Recent simulated connection requests" icon={<ContactCardRegular />} />}
           description="Requests saved locally for review before any external connection is made."
@@ -394,6 +435,7 @@ export function PartnersPage() {
           </div>
         </form>
       </AppDialog>
+      <ValueChainStrip />
     </div>
   );
 }

@@ -31,7 +31,7 @@ import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
 import { SEED_AGRI_CREDIT, calculateTrustScore, mintBiologicalCollateralCertificate } from '../finance/agriCredit';
 import { getHuaweiServiceStatuses } from '../cloud/huaweiAdapters';
 import { fetchLiveWeather, readCachedWeather, type LiveWeatherSnapshot } from '../api/weatherClient';
-import { PageTitle } from '../components/PagePrimitives';
+import { HeroPanel, ValueChainStrip, type ShowcaseTone } from '../components/PagePrimitives';
 import { BarChartVisual, ClimateBar, RadialGauge, TrendAreaChart } from '../components/VisualCharts';
 import { useFarm } from '../state/FarmProvider';
 
@@ -51,25 +51,63 @@ function PageFrame({
   eyebrow = 'Farm workspace',
   title,
   description,
+  statusLabel = 'Active Module',
+  statusDetail = 'Offline-ready workspace',
   children,
 }: {
   eyebrow?: string;
   title: string;
   description: string;
+  statusLabel?: string;
+  statusDetail?: string;
   children: ReactNode;
 }) {
   return (
     <div className="page-stack">
-      <PageTitle eyebrow={eyebrow} title={title} description={description} />
+      <HeroPanel
+        eyebrow={eyebrow}
+        title={title}
+        description={description}
+        statusLabel={statusLabel}
+        statusDetail={statusDetail}
+      />
       {children}
     </div>
   );
 }
 
-function Panel({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
+const PANEL_TONE_CYCLE: Array<Extract<ShowcaseTone, 'green' | 'blue' | 'purple' | 'orange' | 'slate'>> = [
+  'green',
+  'blue',
+  'purple',
+  'orange',
+  'slate',
+];
+
+function toneForTitle(title: string): Extract<ShowcaseTone, 'green' | 'blue' | 'purple' | 'orange' | 'slate'> {
+  let sum = 0;
+  for (let i = 0; i < title.length; i += 1) sum += title.charCodeAt(i);
+  return PANEL_TONE_CYCLE[sum % PANEL_TONE_CYCLE.length]!;
+}
+
+function Panel({
+  title,
+  tone,
+  children,
+  className = '',
+}: {
+  title: string;
+  tone?: Extract<ShowcaseTone, 'green' | 'blue' | 'purple' | 'orange' | 'slate'>;
+  children: ReactNode;
+  className?: string;
+}) {
+  const resolvedTone = tone ?? toneForTitle(title);
   return (
     <Card className={`content-card expanded-panel ${className}`}>
-      <Text as="h2" size={500} weight="semibold">{title}</Text>
+      <div className={`panel-color-bar panel-color-bar--${resolvedTone}`}>
+        <span>{title}</span>
+        <Badge appearance="filled" color="success">Active</Badge>
+      </div>
       {children}
     </Card>
   );
@@ -77,10 +115,12 @@ function Panel({ title, children, className = '' }: { title: string; children: R
 
 function Metric({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <Card className="metric-card">
-      <Text size={200} className="metric-label">{label}</Text>
-      <div className="metric-value">{value}</div>
-      {note ? <Text size={200} className="muted-copy">{note}</Text> : null}
+    <Card className="kpi-stat-card">
+      <div className="kpi-stat-meta">
+        <span className="kpi-stat-label">{label}</span>
+        <strong className="kpi-stat-value">{value}</strong>
+        {note ? <span className="kpi-stat-delta kpi-delta--muted">{note}</span> : null}
+      </div>
     </Card>
   );
 }
@@ -513,6 +553,7 @@ export function MarketPage() {
         )}
       </Panel>
       <Text className="muted-copy">Only reviewed and approved herbal products appear here. Buyer inquiries update a local counter for {state.settings.farmName}; credit approvals remain independent.</Text>
+      <ValueChainStrip />
     </PageFrame>
   );
 }

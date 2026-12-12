@@ -176,6 +176,9 @@ export function DeveloperPortalPage() {
         eyebrow="API SANDBOX & INTEGRATION GOVERNANCE"
         title="Scoped APIs with zero frontend credential exposure."
         description="Applications access only farmer-consented and admin-approved scopes. API secrets are issued and hashed server-side in Stage 7."
+        heroImage="images/server-shield.jpg"
+        statusLabel={`${visibleApps.length} Apps`}
+        statusDetail="Zero exposed secrets"
         primaryAction={<Button appearance="primary" icon={<CodeRegular />} onClick={() => { setActiveTab('apps'); setSearchParams({ section: 'apps' }); }}>My Applications</Button>}
         secondaryAction={<Button appearance="secondary" icon={<DocumentRegular />} onClick={() => { setActiveTab('docs'); setSearchParams({ section: 'docs' }); }}>API Documentation</Button>}
       />

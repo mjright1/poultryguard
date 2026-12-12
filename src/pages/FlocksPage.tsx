@@ -152,6 +152,8 @@ export function FlocksPage() {
         eyebrow="FLOCK INVENTORY · HUMAN-REVIEWED"
         title={`${state.flocks.length} active flocks across the farm`}
         description={`${totalBirds.toLocaleString()} birds recorded · average production ${meanTarget}% of target. Health indicators are observational, not diagnostic.`}
+        statusLabel={`${totalBirds.toLocaleString()} Birds`}
+        statusDetail={`${meanTarget}% avg target`}
         primaryAction={<Button appearance="primary" icon={<HeartPulseRegular />} onClick={() => setHealthDialog(true)}>{t(language, 'recordHealthEvent')}</Button>}
         secondaryAction={<Button appearance="secondary" icon={<ShieldCheckmarkRegular />} onClick={() => setActiveTab('captures')}>{t(language, 'reviewCapture')}</Button>}
       />

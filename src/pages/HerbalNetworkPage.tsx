@@ -413,6 +413,9 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
         eyebrow="ETHNOBOTANICAL COLLABORATION · EVIDENCE & SAFETY FIRST"
         title="Active herbal stewardship with scientific accountability."
         description="Plant identification is never treated as proof of treatment effectiveness. Only records approved for educational publication appear in farmer guidance and LocalVoice."
+        heroImage="images/herbal-mortar.jpg"
+        statusLabel={`${approvedCount} Approved Herbs`}
+        statusDetail={`${approvedProdCount} approved products`}
         primaryAction={<Button appearance="primary" icon={<BookOpenRegular />} onClick={() => selectTab('repository')}>Knowledge Repository</Button>}
         secondaryAction={
           canSubmitHerb
@@ -433,6 +436,10 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
       {feedback ? <div className="inline-success" role="status">{feedback}</div> : null}
 
       <Card className="content-card">
+        <div className="panel-color-bar panel-color-bar--purple">
+          <span>FLOCKORA Herbal Knowledge &amp; Research Workspace</span>
+          <Badge appearance="filled" color="success">{visibleRecords.length} records</Badge>
+        </div>
         <TabList
           selectedValue={activeTab}
           onTabSelect={(_, d) => selectTab(d.value as HerbalTab)}

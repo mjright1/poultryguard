@@ -130,6 +130,8 @@ export function EggsPage() {
         eyebrow="PRODUCTION · COLLECTION RECORDS"
         title="Capture each collection, reconcile with care."
         description="Record physical counts, verify quality, and keep a local audit history for every batch."
+        statusLabel={`${todaysTotal.toLocaleString()} Eggs Today`}
+        statusDetail={`${avgQuality}% average quality`}
         primaryAction={<Button appearance="primary" icon={<FoodEggRegular />} onClick={() => document.getElementById('collection-count')?.focus()}>{t(language, 'recordCollection')}</Button>}
         secondaryAction={<Button appearance="secondary" icon={<HistoryRegular />} onClick={() => setActiveTab('reconciliation')}>Review reconciliation</Button>}
       />
@@ -140,6 +142,10 @@ export function EggsPage() {
       </div>
 
       <Card className="content-card">
+        <div className="panel-color-bar panel-color-bar--orange">
+          <span>Egg Collection &amp; Reconciliation Ledger</span>
+          <Badge appearance="filled" color="success">{reconciledCount}/{state.eggs.length} reconciled</Badge>
+        </div>
         <TabList selectedValue={activeTab} onTabSelect={(_, data) => {
           if (data.value === 'collection' || data.value === 'quality' || data.value === 'reconciliation') setActiveTab(data.value);
         }} className="page-tabs">
