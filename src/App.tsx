@@ -76,6 +76,7 @@ export default function App() {
               <Route path="/partners" element={<ProtectedRoute resource="partner_directory"><PartnersPage /></ProtectedRoute>} />
               <Route path="/sync" element={<ProtectedRoute resource="sync_queue"><SyncPage /></ProtectedRoute>} />
               <Route path="/admin" element={<ProtectedRoute resource="rbac_users_roles"><AdminPortalPage /></ProtectedRoute>} />
+              <Route path="/admin/:section" element={<ProtectedRoute resource="rbac_users_roles"><AdminPortalPage /></ProtectedRoute>} />
               <Route path="/portal/admin" element={<ProtectedRoute resource="rbac_users_roles"><AdminPortalPage /></ProtectedRoute>} />
               <Route path="/settings" element={<ProtectedRoute resource="local_voice"><SettingsPage /></ProtectedRoute>} />
 

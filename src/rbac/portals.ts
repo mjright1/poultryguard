@@ -432,14 +432,24 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
     navGroups: [
       {
         id: 'admin-core',
-        label: '8. Platform Administration',
+        label: 'Governance & Access',
         items: [
-          { id: 'admin-users', label: 'Users', route: '/admin?tab=users', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
-          { id: 'admin-roles', label: 'Roles & Permissions', route: '/admin?tab=permissions', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
-          { id: 'admin-partners', label: 'Institutional Management', route: '/partners', requiredResource: 'partner_directory', requiredAction: 'approve' },
+          { id: 'admin-users', label: '1. User Management', route: '/admin/users', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
+          { id: 'admin-roles', label: '2. Role Management', route: '/admin/roles', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
+          { id: 'admin-perms', label: '3. Permission Management', route: '/admin/permissions', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
+          { id: 'admin-scope', label: '4. Farm & Org Access', route: '/admin/farm-access', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
+          { id: 'admin-audit', label: '5. Audit Logs', route: '/admin/audit', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
+          { id: 'admin-consent', label: '6. Data Permissions', route: '/admin/data-permissions', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
+        ],
+      },
+      {
+        id: 'admin-ecosystem',
+        label: 'Ecosystem Links',
+        items: [
+          { id: 'admin-partners', label: 'Institutional Connect', route: '/partners', requiredResource: 'partner_directory', requiredAction: 'approve' },
           { id: 'admin-herbal', label: 'Herbal Governance', route: '/portal/herbal', requiredResource: 'herbal_knowledge', requiredAction: 'approve' },
+          { id: 'admin-sec', label: 'Security Posture', route: '/admin/security', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
           { id: 'admin-config', label: 'Settings', route: '/settings', requiredResource: 'local_voice', requiredAction: 'view' },
-          { id: 'admin-sec', label: 'Security & Audit', route: '/admin?tab=security', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
         ],
       },
     ],

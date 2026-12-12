@@ -12,6 +12,7 @@ import {
   authorize,
   canAssignRoles,
   canSwitchRole,
+  getRolePermissions,
 } from '../rbac/matrix';
 import type {
   AccountStatus,
@@ -55,10 +56,23 @@ export interface SecurityAuditEvent {
   occurredAt: string;
 }
 
+export type PermissionOverrideMap = Partial<Record<RoleId, Partial<Record<ResourceDomain, PermissionAction[]>>>>;
+
+export interface CustomRoleRecord {
+  id: string;
+  name: string;
+  baseRoleId: RoleId;
+  description: string;
+  status: 'Active' | 'Waiting' | 'Suspended';
+  createdAt: string;
+}
+
 interface StoredRbacState {
   currentUserId: string | null;
   users: DirectoryUser[];
   securityAudit: SecurityAuditEvent[];
+  permissionOverrides?: PermissionOverrideMap;
+  customRoles?: CustomRoleRecord[];
 }
 
 const STORAGE_KEY = 'flockora-rbac-v1';
@@ -293,6 +307,8 @@ function createSeedRbacState(): StoredRbacState {
     currentUserId: 'user-farmer-joseph',
     users: structuredClone(SEED_USERS),
     securityAudit: structuredClone(SEED_AUDIT),
+    permissionOverrides: {},
+    customRoles: [],
   };
 }
 
@@ -306,6 +322,8 @@ function loadRbacState(): StoredRbacState {
         currentUserId: typeof parsed.currentUserId === 'string' || parsed.currentUserId === null ? parsed.currentUserId : 'user-farmer-joseph',
         users: parsed.users,
         securityAudit: parsed.securityAudit,
+        permissionOverrides: parsed.permissionOverrides ?? {},
+        customRoles: Array.isArray(parsed.customRoles) ? parsed.customRoles : [],
       };
     }
   } catch {
@@ -353,7 +371,10 @@ interface AuthContextValue {
   actor: ActorSession | null;
   users: DirectoryUser[];
   securityAudit: SecurityAuditEvent[];
+  permissionOverrides: PermissionOverrideMap;
+  customRoles: CustomRoleRecord[];
   can: (action: PermissionAction, resource: ResourceDomain, context?: AuthorizationContext) => AuthorizationResult;
+  getEffectiveRoleActions: (roleId: RoleId, resource: ResourceDomain) => PermissionAction[];
   signInAsDemoUser: (userId: string) => ActionOutcome;
   signInWithCredentials: (email: string, password: string) => Promise<ActionOutcome>;
   requestAccountRecovery: (email: string) => Promise<ActionOutcome>;
@@ -364,6 +385,16 @@ interface AuthContextValue {
   approveUserAccount: (targetUserId: string, roleId: RoleId) => ActionOutcome;
   updateUserStatus: (targetUserId: string, status: AccountStatus) => ActionOutcome;
   assignUserRoles: (targetUserId: string, roleIds: RoleId[]) => ActionOutcome;
+  assignUserFarmScope: (
+    targetUserId: string,
+    organizationId: string | undefined,
+    organizationName: string | undefined,
+    ownedFarmIds: string[],
+    assignedFarmIds: string[],
+  ) => ActionOutcome;
+  toggleRolePermission: (roleId: RoleId, resource: ResourceDomain, action: PermissionAction, enabled: boolean) => ActionOutcome;
+  resetPermissionOverrides: () => ActionOutcome;
+  createCustomRole: (name: string, baseRoleId: RoleId, description: string) => ActionOutcome;
   recordAuditEvent: (action: string, resource: string, decision: 'allow' | 'deny' | 'info', detail: string) => void;
   resetRbacDemo: () => void;
 }
@@ -409,10 +440,41 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [],
   );
 
+  const getEffectiveRoleActions = useCallback(
+    (roleId: RoleId, resource: ResourceDomain): PermissionAction[] => {
+      const overrideList = rbacState.permissionOverrides?.[roleId]?.[resource];
+      if (overrideList) return overrideList;
+      return getRolePermissions(roleId).find((g) => g.resource === resource)?.actions ?? [];
+    },
+    [rbacState.permissionOverrides],
+  );
+
   const can = useCallback(
-    (action: PermissionAction, resource: ResourceDomain, context?: AuthorizationContext) =>
-      authorize(actor, action, resource, context),
-    [actor],
+    (action: PermissionAction, resource: ResourceDomain, context?: AuthorizationContext): AuthorizationResult => {
+      const base = authorize(actor, action, resource, context);
+      if (!actor || actor.status !== 'active') return base;
+      const roleOverrides = rbacState.permissionOverrides?.[actor.activeRoleId];
+      const overrideActions = roleOverrides?.[resource];
+      if (!overrideActions) return base;
+      // Preserve super-admin lock on governance so admin cannot lock out RBAC
+      if (actor.activeRoleId === 'platform_super_admin' && resource === 'rbac_users_roles') return base;
+      if (!overrideActions.includes(action)) {
+        return {
+          allowed: false,
+          reason: `Custom permission policy disabled "${action}" on ${resource} for ${ROLE_DEFINITIONS[actor.activeRoleId].name}.`,
+          matchedScope: ROLE_DEFINITIONS[actor.activeRoleId].defaultScope,
+        };
+      }
+      if (!base.allowed && base.reason.includes('does not include')) {
+        return {
+          allowed: true,
+          reason: `Permitted via customized role policy (${ROLE_DEFINITIONS[actor.activeRoleId].name}).`,
+          matchedScope: ROLE_DEFINITIONS[actor.activeRoleId].defaultScope,
+        };
+      }
+      return base;
+    },
+    [actor, rbacState.permissionOverrides],
   );
 
   const recordAuditEvent = useCallback(
@@ -811,6 +873,122 @@ export function AuthProvider({ children }: PropsWithChildren) {
     [actor, appendAudit],
   );
 
+  const assignUserFarmScope = useCallback(
+    (
+      targetUserId: string,
+      organizationId: string | undefined,
+      organizationName: string | undefined,
+      ownedFarmIds: string[],
+      assignedFarmIds: string[],
+    ): ActionOutcome => {
+      if (!canAssignRoles(actor)) {
+        return { ok: false, message: 'Forbidden: Administrator role required to edit farm & organization access.' };
+      }
+      setRbacState((prev) => ({
+        ...prev,
+        users: prev.users.map((u) =>
+          u.userId === targetUserId
+            ? {
+                ...u,
+                organizationId: organizationId?.trim() || undefined,
+                organizationName: organizationName?.trim() || undefined,
+                ownedFarmIds,
+                assignedFarmIds,
+              }
+            : u,
+        ),
+        securityAudit: appendAudit(
+          prev.securityAudit,
+          actor,
+          'Farm & organization access updated',
+          'rbac_users_roles',
+          'allow',
+          `Scoped ${targetUserId} -> org: ${organizationName || 'none'}, owned: [${ownedFarmIds.join(', ')}], assigned: [${assignedFarmIds.join(', ')}].`,
+        ),
+      }));
+      return { ok: true, message: 'Farm and organization access boundaries updated.' };
+    },
+    [actor, appendAudit],
+  );
+
+  const toggleRolePermission = useCallback(
+    (roleId: RoleId, resource: ResourceDomain, action: PermissionAction, enabled: boolean): ActionOutcome => {
+      if (!canAssignRoles(actor)) {
+        return { ok: false, message: 'Forbidden: Administrator role required to modify permissions.' };
+      }
+      if (roleId === 'platform_super_admin' && resource === 'rbac_users_roles' && !enabled) {
+        return { ok: false, message: 'Super Administrator governance permissions cannot be disabled.' };
+      }
+      setRbacState((prev) => {
+        const currentActions =
+          prev.permissionOverrides?.[roleId]?.[resource]
+          ?? getRolePermissions(roleId).find((g) => g.resource === resource)?.actions
+          ?? [];
+        const nextActions = enabled
+          ? Array.from(new Set([...currentActions, action]))
+          : currentActions.filter((a) => a !== action);
+        return {
+          ...prev,
+          permissionOverrides: {
+            ...(prev.permissionOverrides ?? {}),
+            [roleId]: {
+              ...(prev.permissionOverrides?.[roleId] ?? {}),
+              [resource]: nextActions,
+            },
+          },
+          securityAudit: appendAudit(
+            prev.securityAudit,
+            actor,
+            `Permission ${enabled ? 'granted' : 'revoked'}`,
+            resource,
+            'allow',
+            `${ROLE_DEFINITIONS[roleId].name}: ${action} on ${resource} -> ${enabled ? 'enabled' : 'disabled'}.`,
+          ),
+        };
+      });
+      return { ok: true, message: `${ROLE_DEFINITIONS[roleId].name}: "${action}" on ${resource} ${enabled ? 'enabled' : 'disabled'}.` };
+    },
+    [actor, appendAudit],
+  );
+
+  const resetPermissionOverrides = useCallback((): ActionOutcome => {
+    if (!canAssignRoles(actor)) {
+      return { ok: false, message: 'Forbidden: Administrator role required.' };
+    }
+    setRbacState((prev) => ({
+      ...prev,
+      permissionOverrides: {},
+      securityAudit: appendAudit(prev.securityAudit, actor, 'Permission matrix reset', 'rbac_users_roles', 'info', 'Restored all default 15-role RBAC policies.'),
+    }));
+    return { ok: true, message: 'Restored default role permissions across all 15 roles.' };
+  }, [actor, appendAudit]);
+
+  const createCustomRole = useCallback(
+    (name: string, baseRoleId: RoleId, description: string): ActionOutcome => {
+      if (!canAssignRoles(actor)) {
+        return { ok: false, message: 'Forbidden: Administrator role required to create roles.' };
+      }
+      if (!name.trim() || !description.trim()) {
+        return { ok: false, message: 'Enter a role name and description.' };
+      }
+      const record: CustomRoleRecord = {
+        id: makeRecordId('role'),
+        name: name.trim(),
+        baseRoleId,
+        description: description.trim(),
+        status: 'Active',
+        createdAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+      };
+      setRbacState((prev) => ({
+        ...prev,
+        customRoles: [record, ...(prev.customRoles ?? [])],
+        securityAudit: appendAudit(prev.securityAudit, actor, 'Role template created', 'rbac_users_roles', 'allow', `Created role "${record.name}" modeled on ${ROLE_DEFINITIONS[baseRoleId].name}.`),
+      }));
+      return { ok: true, message: `Created role template "${record.name}".` };
+    },
+    [actor, appendAudit],
+  );
+
   const resetRbacDemo = useCallback(() => {
     window.localStorage.removeItem(STORAGE_KEY);
     setRbacState(createSeedRbacState());
@@ -821,7 +999,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       actor,
       users: rbacState.users,
       securityAudit: rbacState.securityAudit,
+      permissionOverrides: rbacState.permissionOverrides ?? {},
+      customRoles: rbacState.customRoles ?? [],
       can,
+      getEffectiveRoleActions,
       signInAsDemoUser,
       signInWithCredentials,
       requestAccountRecovery,
@@ -832,6 +1013,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       approveUserAccount,
       updateUserStatus,
       assignUserRoles,
+      assignUserFarmScope,
+      toggleRolePermission,
+      resetPermissionOverrides,
+      createCustomRole,
       recordAuditEvent,
       resetRbacDemo,
     }),
@@ -839,7 +1024,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       actor,
       rbacState.users,
       rbacState.securityAudit,
+      rbacState.permissionOverrides,
+      rbacState.customRoles,
       can,
+      getEffectiveRoleActions,
       signInAsDemoUser,
       signInWithCredentials,
       requestAccountRecovery,
@@ -850,6 +1038,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       approveUserAccount,
       updateUserStatus,
       assignUserRoles,
+      assignUserFarmScope,
+      toggleRolePermission,
+      resetPermissionOverrides,
+      createCustomRole,
       recordAuditEvent,
       resetRbacDemo,
     ],

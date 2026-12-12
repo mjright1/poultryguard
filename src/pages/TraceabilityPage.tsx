@@ -192,6 +192,24 @@ export function TraceabilityPage() {
 
       {feedback ? <div className="inline-success" role="status">{feedback}</div> : null}
 
+      <div className="gov-stat-cards">
+        <Card className="gov-stat-card" onClick={() => setActiveTab('disclosures')} style={{ cursor: 'pointer' }}>
+          <span className="gov-floating-icon" aria-hidden="true"><ShieldCheckmarkRegular /></span>
+          <span className="gov-stat-label">ACTIVE PERMISSIONS</span>
+          <strong className="gov-stat-num">{activeCount}</strong>
+        </Card>
+        <Card className="gov-stat-card" onClick={() => setActiveTab('requests')} style={{ cursor: 'pointer' }}>
+          <span className="gov-floating-icon gov-floating-icon--amber" aria-hidden="true"><WarningRegular /></span>
+          <span className="gov-stat-label">PENDING REQUESTS</span>
+          <strong className="gov-stat-num">{pendingRequests.length}</strong>
+        </Card>
+        <Card className="gov-stat-card" onClick={() => setActiveTab('audit')} style={{ cursor: 'pointer' }}>
+          <span className="gov-floating-icon gov-floating-icon--slate" aria-hidden="true"><HistoryRegular /></span>
+          <span className="gov-stat-label">CONSENT AUDIT EVENTS</span>
+          <strong className="gov-stat-num">{state.audit.length}</strong>
+        </Card>
+      </div>
+
       <div className="content-grid content-grid--trust">
         <Card className="trust-summary content-card">
           <div className="panel-color-bar panel-color-bar--green">
