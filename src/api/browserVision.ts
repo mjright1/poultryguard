@@ -20,7 +20,7 @@ async function loadCocoModel(): Promise<CocoModel | null> {
         const tf = await import('@tensorflow/tfjs');
         await tf.ready();
         const coco = await import('@tensorflow-models/coco-ssd');
-        return (await coco.load({ base: 'lite_mobilenet_v2' })) as unknown as CocoModel;
+        return (await coco.load({ base: 'mobilenet_v2' })) as unknown as CocoModel;
       } catch {
         return null;
       }
@@ -262,11 +262,11 @@ export async function runBrowserVisionInference(params: {
 
     for (let i = 0; i < frames.length; i += 1) {
       const { canvas, timestampSec } = frames[i]!;
-      const predictions = await model.detect(canvas, 40, 0.28);
+      const predictions = await model.detect(canvas, 40, 0.15);
       const birdPreds = predictions.filter((p) => p.class === 'bird');
       const boxes: VisionBoundingBox[] = birdPreds.map((pred, idx) => {
         const [bx, by, bw, bh] = pred.bbox;
-        const uncertain = pred.score < 0.5;
+        const uncertain = pred.score < 0.45;
         if (uncertain) uncertainCount += 1;
         confSum += pred.score;
         confTotal += 1;
@@ -299,7 +299,7 @@ export async function runBrowserVisionInference(params: {
       statusMessage:
         maxFrameBirds > 0
           ? `Real browser TensorFlow.js COCO-SSD detected ${maxFrameBirds} bird(s) across ${sampleFrames.length} sampled frame(s). Please review before saving.`
-          : `TensorFlow.js COCO-SSD scanned ${sampleFrames.length} frame(s) and found 0 birds above 28% confidence. Enter human review count or capture a clearer angle.`,
+          : `TensorFlow.js COCO-SSD scanned ${sampleFrames.length} frame(s) and found 0 birds above 15% confidence. Enter human review count or capture a clearer angle.`,
     };
   }
 

@@ -2676,7 +2676,7 @@ select:focus-visible,
 
 .overview-portal-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: 1fr 1.26fr 1fr 1fr;
   gap: 14px;
 }
 
@@ -2708,12 +2708,17 @@ select:focus-visible,
 }
 
 .feature-portal-art {
-  width: 72px;
-  height: 72px;
+  width: 68px;
+  height: 68px;
   border-radius: 12px;
   object-fit: cover;
   flex-shrink: 0;
   mix-blend-mode: multiply;
+}
+
+.feature-card--voice .feature-portal-art {
+  width: 54px;
+  height: 54px;
 }
 
 .feature-portal-copy {
@@ -2746,6 +2751,7 @@ select:focus-visible,
   padding: 4px 14px !important;
   font-weight: 700 !important;
   color: #ffffff !important;
+  white-space: nowrap !important;
 }
 
 .feature-btn--blue {
