@@ -23,8 +23,8 @@ export default defineConfig(({ mode }) => {
           start_url: './',
           scope: './',
           display: 'standalone',
-          background_color: '#f5f7f2',
-          theme_color: '#2f7d4a',
+          background_color: '#f3f6f8',
+          theme_color: '#0e4c23',
           icons: [
             {
               src: 'poultryguard-icon-192.png',
@@ -40,7 +40,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{css,html,js,png,svg,webmanifest,woff2}'],
+          globPatterns: ['**/*.{css,html,js,png,jpg,svg,webmanifest,woff2}'],
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           navigateFallback: 'index.html',
           cleanupOutdatedCaches: true,
           clientsClaim: true,

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Badge, Button, Card, Input, Select, Text } from '@fluentui/react-components';
 import {
   AddRegular,
@@ -30,6 +30,7 @@ import { makeAudit, makeRecordId } from '../utils/records';
 import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
 import { SEED_AGRI_CREDIT, calculateTrustScore, mintBiologicalCollateralCertificate } from '../finance/agriCredit';
 import { getHuaweiServiceStatuses } from '../cloud/huaweiAdapters';
+import { fetchLiveWeather, readCachedWeather, type LiveWeatherSnapshot } from '../api/weatherClient';
 import { PageTitle } from '../components/PagePrimitives';
 import { BarChartVisual, ClimateBar, RadialGauge, TrendAreaChart } from '../components/VisualCharts';
 import { useFarm } from '../state/FarmProvider';
@@ -256,30 +257,68 @@ export function FarmGeoPage() {
 }
 
 export function WeatherPage() {
-  const { extension, update } = useExtension();
-  const refreshScenario = () => update((current) => ({
-    ...current,
-    weatherReviews: current.weatherReviews + 1,
-    weather: current.weather.map((reading, index) => ({ ...reading, temperature: 25 + ((reading.temperature + current.weatherReviews + index) % 5), rainfall: (reading.rainfall + current.weatherReviews + index) % 8 })),
-  }), 'Synthetic weather scenario refreshed', 'Local scenario values only');
+  const { state, extension, update } = useExtension();
+  const [live, setLive] = useState<LiveWeatherSnapshot | null>(() => readCachedWeather());
+  const [loading, setLoading] = useState(false);
+
+  const loadForecast = async (recordReview = false) => {
+    setLoading(true);
+    const farmLoc = extension.locations[0];
+    const snapshot = await fetchLiveWeather(
+      farmLoc?.latitude ?? 0.3476,
+      farmLoc?.longitude ?? 32.5825,
+      state.settings.farmName.includes('Kampala') ? 'Kampala' : 'Kampala · Farm',
+    );
+    setLoading(false);
+    if (snapshot) {
+      setLive(snapshot);
+      if (recordReview) {
+        update((current) => ({
+          ...current,
+          weatherReviews: current.weatherReviews + 1,
+          weather: snapshot.daily.slice(0, 5).map((d, idx) => ({
+            id: `weather-${idx}`,
+            day: d.day,
+            temperature: d.temperature,
+            rainfall: d.rainfall,
+            humidity: d.humidity,
+            wind: d.wind,
+          })),
+        }), 'Live Open-Meteo weather synced', `${snapshot.temperatureC}°C · ${snapshot.condition}`);
+      }
+    }
+  };
+
+  useEffect(() => {
+    void loadForecast(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const days = live?.daily.length
+    ? live.daily.map((d, idx) => ({ id: `live-${idx}`, ...d }))
+    : extension.weather.map((w) => ({ ...w, condition: 'Cached baseline' }));
+  const currentTemp = live?.temperatureC ?? days[0]?.temperature ?? 24;
+  const currentHumidity = live?.humidity ?? days[0]?.humidity ?? 68;
+
   return (
-    <PageFrame eyebrow="Monitoring" title="Weather" description="Review a locally seeded weather scenario and short planning outlook.">
+    <PageFrame eyebrow="Monitoring" title="Weather & Coop Climate Outlook" description="Live Open-Meteo meteorological forecast matched to your farm coordinates, with offline cache fallback.">
       <div className="metric-grid">
-        <Metric label="Farm area" value="Kampala" note="Configured profile location" />
-        <Metric label="Current scenario" value={`${extension.weather[0]?.temperature ?? 0}°C`} note="Synthetic temperature" />
-        <Metric label="Humidity" value={`${extension.weather[0]?.humidity ?? 0}%`} note="Synthetic scenario" />
-        <Metric label="Local reviews" value={String(extension.weatherReviews)} />
+        <Metric label="Farm location" value={live?.locationName ?? 'Kampala'} note={live ? `${live.latitude.toFixed(3)}, ${live.longitude.toFixed(3)}` : 'Configured farm zone'} />
+        <Metric label="Temperature" value={`${currentTemp}°C`} note={live?.condition ?? 'Offline cached'} />
+        <Metric label="Humidity" value={`${currentHumidity}%`} note={live?.source === 'live-open-meteo' ? `Live · ${live.updatedAt}` : 'Offline cache'} />
+        <Metric label="Forecast reviews" value={String(extension.weatherReviews)} />
       </div>
-      <Panel title="Short forecast · synthetic">
+      <Panel title={live?.source === 'live-open-meteo' ? 'Live 5-Day Forecast (Open-Meteo)' : 'Cached Weather Outlook'}>
         <TrendAreaChart
-          title="Synthetic temperature outlook"
+          title="Temperature forecast"
           unit="°C"
-          points={extension.weather.map((w) => ({ label: w.day, value: w.temperature }))}
+          points={days.map((w) => ({ label: w.day, value: w.temperature }))}
         />
-        <div className="weather-grid">{extension.weather.map((reading) => <Card className="weather-day" key={reading.id}><CloudRegular /><strong>{reading.day}</strong><span className="weather-temperature">{reading.temperature}°C</span><span>{reading.rainfall} mm rain</span><span>{reading.humidity}% humidity</span><span>{reading.wind} km/h wind</span></Card>)}</div>
-        <Button appearance="primary" icon={<ArrowClockwiseRegular />} onClick={refreshScenario}>Refresh local scenario</Button>
+        <div className="weather-grid">{days.map((reading) => <Card className="weather-day" key={reading.id}><CloudRegular /><strong>{reading.day}</strong><span className="weather-temperature">{reading.temperature}°C</span><span>{reading.rainfall} mm rain</span><span>{reading.humidity}% humidity</span><span>{reading.wind} km/h wind</span></Card>)}</div>
+        <Button appearance="primary" icon={<ArrowClockwiseRegular />} disabled={loading} onClick={() => void loadForecast(true)}>
+          {loading ? 'Syncing live weather…' : 'Sync live weather'}
+        </Button>
       </Panel>
-      <Notice>Not live weather data or a weather-service forecast. Use a trusted local forecast for operational or safety decisions.</Notice>
     </PageFrame>
   );
 }

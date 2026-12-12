@@ -80,6 +80,7 @@ export function VisionCentrePage() {
   const [eggGrade, setEggGrade] = useState<EggBatch['grade']>('Large');
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
+  const [webcamActive, setWebcamActive] = useState(false);
   const [zone, setZone] = useState<EggCollectionZone>(DEFAULT_ZONE);
 
   const [submitting, setSubmitting] = useState(false);
@@ -95,6 +96,8 @@ export function VisionCentrePage() {
   const [reviewError, setReviewError] = useState('');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
+  const webcamStreamRef = useRef<MediaStream | null>(null);
 
   const canApprove = can('approve', 'vision_sessions').allowed;
   const canCreateEgg = can('create', 'egg_ledger').allowed;
@@ -123,8 +126,64 @@ export function VisionCentrePage() {
   useEffect(() => {
     return () => {
       if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
+      webcamStreamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, [videoPreviewUrl]);
+
+  const stopWebcam = () => {
+    webcamStreamRef.current?.getTracks().forEach((track) => track.stop());
+    webcamStreamRef.current = null;
+    setWebcamActive(false);
+  };
+
+  const startWebcam = async () => {
+    setError('');
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setError('Camera access is not supported in this browser.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      webcamStreamRef.current = stream;
+      setWebcamActive(true);
+      setTimeout(() => {
+        if (webcamVideoRef.current) {
+          webcamVideoRef.current.srcObject = stream;
+        }
+      }, 60);
+    } catch {
+      setError('Could not access device camera. Allow camera permissions or upload a photo/video file.');
+    }
+  };
+
+  const captureWebcamSnapshot = () => {
+    const vid = webcamVideoRef.current;
+    if (!vid) return;
+    const snap = document.createElement('canvas');
+    snap.width = vid.videoWidth || 640;
+    snap.height = vid.videoHeight || 480;
+    const ctx = snap.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(vid, 0, 0, snap.width, snap.height);
+    snap.toBlob((blob) => {
+      if (!blob) return;
+      const snapFile = new File([blob], `camera-capture-${Date.now()}.jpg`, { type: 'image/jpeg' });
+      stopWebcam();
+      handleFileSelected(snapFile);
+    }, 'image/jpeg', 0.92);
+  };
+
+  const loadSampleCoopPhoto = async () => {
+    setError('');
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}images/hero-chickens.jpg`);
+      const blob = await res.blob();
+      const sampleFile = new File([blob], 'coop-sample-hens.jpg', { type: 'image/jpeg' });
+      handleFileSelected(sampleFile);
+    } catch {
+      setError('Could not load sample coop image.');
+    }
+  };
 
   // Draw collection zone, counting line, and bounding boxes onto the preview overlay canvas
   useEffect(() => {
@@ -433,13 +492,30 @@ export function VisionCentrePage() {
               )}
 
               {sourceType === 'recorded_upload' ? (
-                <Field label="Upload video file (MP4 / WebM / AVI)" required>
-                  <input
-                    type="file"
-                    accept="video/*"
-                    aria-label="Upload video file"
-                    onChange={(e) => handleFileSelected(e.target.files?.[0] ?? null)}
-                  />
+                <Field label="Upload photo or video (JPG / PNG / MP4 / WebM)" required>
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    <input
+                      type="file"
+                      accept="video/*,image/*"
+                      aria-label="Upload video or photo file"
+                      onChange={(e) => handleFileSelected(e.target.files?.[0] ?? null)}
+                    />
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      <Button size="small" appearance="secondary" icon={<CameraRegular />} onClick={() => void (webcamActive ? stopWebcam() : startWebcam())}>
+                        {webcamActive ? 'Stop Webcam' : 'Live Webcam Capture'}
+                      </Button>
+                      {webcamActive ? (
+                        <Button size="small" appearance="primary" onClick={captureWebcamSnapshot}>
+                          Capture Frame
+                        </Button>
+                      ) : null}
+                      {mode === 'flock_vision' ? (
+                        <Button size="small" appearance="subtle" onClick={() => void loadSampleCoopPhoto()}>
+                          Try with Coop Photo
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
                 </Field>
               ) : (
                 <Field label="Camera stream endpoint / identifier" hint="Hardware RTSP/edge camera stream required for live capture.">
@@ -500,19 +576,35 @@ export function VisionCentrePage() {
                 border: '1px solid var(--line)',
               }}
             >
-              {videoPreviewUrl ? (
+              {webcamActive ? (
                 <video
-                  src={videoPreviewUrl}
-                  controls
-                  style={{ width: '100%', display: 'block', maxHeight: 340 }}
+                  ref={webcamVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  style={{ width: '100%', display: 'block', maxHeight: 340, objectFit: 'cover' }}
                 />
+              ) : videoPreviewUrl ? (
+                videoFile?.type.startsWith('image/') ? (
+                  <img
+                    src={videoPreviewUrl}
+                    alt="Selected coop preview for vision detection"
+                    style={{ width: '100%', display: 'block', maxHeight: 340, objectFit: 'contain' }}
+                  />
+                ) : (
+                  <video
+                    src={videoPreviewUrl}
+                    controls
+                    style={{ width: '100%', display: 'block', maxHeight: 340 }}
+                  />
+                )
               ) : (
                 <div style={{ padding: 36, color: '#cbd5cd', textAlign: 'center' }}>
                   <VideoClipRegular style={{ fontSize: 32 }} />
                   <Body1 style={{ color: '#e2ebe4', marginTop: 8 }}>
                     {sourceType === 'live_camera_prep'
                       ? 'Live camera integration prepared — awaiting physical RTSP / edge camera feed.'
-                      : 'Upload a recorded video to preview frames, collection zone overlays, and detections.'}
+                      : 'Upload a poultry photo/video or start webcam capture to run browser AI detection.'}
                   </Body1>
                 </div>
               )}

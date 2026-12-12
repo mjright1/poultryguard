@@ -288,3 +288,115 @@ export function ClimateBar({ label, value, max, unit, warnAbove }: {
     </div>
   );
 }
+
+export interface DualBarPoint {
+  label: string;
+  primary: number;
+  secondary: number;
+}
+
+export function GroupedDualBarChart({
+  title,
+  primaryLabel,
+  secondaryLabel,
+  data,
+  height = 190,
+}: {
+  title: string;
+  primaryLabel: string;
+  secondaryLabel: string;
+  data: DualBarPoint[];
+  height?: number;
+}) {
+  const maxRaw = Math.max(...data.flatMap((d) => [d.primary, d.secondary]), 100);
+  const maxVal = Math.max(400, Math.ceil(maxRaw / 100) * 100);
+  const width = 460;
+  const padLeft = 36;
+  const padRight = 10;
+  const padTop = 14;
+  const padBottom = 28;
+  const chartW = width - padLeft - padRight;
+  const chartH = height - padTop - padBottom;
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  const slotW = chartW / Math.max(data.length, 1);
+  const barW = Math.max(6, Math.min(11, slotW * 0.27));
+
+  return (
+    <div className="dual-chart-wrap" role="img" aria-label={title}>
+      <div className="dual-chart-legend">
+        <span className="dual-legend-item">
+          <span className="dual-legend-dot" style={{ background: '#219645' }} />
+          {primaryLabel}
+        </span>
+        <span className="dual-legend-item">
+          <span className="dual-legend-dot" style={{ background: '#2d7fe3' }} />
+          {secondaryLabel}
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${width} ${height}`} className="visual-chart-svg" preserveAspectRatio="xMidYMid meet">
+        {ticks.map((t) => {
+          const y = padTop + chartH * (1 - t);
+          return (
+            <g key={t}>
+              <line
+                x1={padLeft}
+                x2={width - padRight}
+                y1={y}
+                y2={y}
+                stroke="#e5ece8"
+                strokeWidth={1}
+              />
+              <text
+                x={padLeft - 6}
+                y={y + 3}
+                textAnchor="end"
+                fill="#718076"
+                fontSize="10"
+              >
+                {Math.round(maxVal * t)}
+              </text>
+            </g>
+          );
+        })}
+        {data.map((d, idx) => {
+          const cx = padLeft + idx * slotW + slotW / 2;
+          const h1 = Math.max(3, (d.primary / maxVal) * chartH);
+          const h2 = Math.max(3, (d.secondary / maxVal) * chartH);
+          const showLabel = data.length <= 7 || idx % 2 === 0 || idx === data.length - 1;
+          return (
+            <g key={`${d.label}-${idx}`}>
+              <rect
+                x={cx - barW - 1.5}
+                y={padTop + chartH - h1}
+                width={barW}
+                height={h1}
+                rx={3}
+                fill="#219645"
+              />
+              <rect
+                x={cx + 1.5}
+                y={padTop + chartH - h2}
+                width={barW}
+                height={h2}
+                rx={3}
+                fill="#2d7fe3"
+              />
+              {showLabel ? (
+                <text
+                  x={cx}
+                  y={height - 8}
+                  textAnchor="middle"
+                  fill="#68766d"
+                  fontSize="10"
+                >
+                  {d.label}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+

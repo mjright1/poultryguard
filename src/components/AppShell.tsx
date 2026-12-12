@@ -2,20 +2,17 @@ import {
   Avatar,
   Badge,
   Button,
-  Card,
   Dropdown,
   FluentProvider,
   Option,
   Tab,
   TabList,
   Text,
-  Toolbar,
-  ToolbarButton,
 } from '@fluentui/react-components';
 import {
+  AlertRegular,
   ArrowDownloadRegular,
   ArrowSyncRegular,
-  AlertRegular,
   BookOpenRegular,
   BuildingRegular,
   ChartMultipleRegular,
@@ -27,17 +24,20 @@ import {
   DocumentBulletListRegular,
   FoodEggRegular,
   GlobeLocationRegular,
+  GlobeRegular,
   HeartPulseRegular,
   HomeRegular,
   LeafTwoRegular,
   LocalLanguageRegular,
-  PeopleRegular,
   PeopleCommunityRegular,
+  PeopleRegular,
   PersonSettingsRegular,
-  PersonSwapRegular,
+  QuestionCircleRegular,
+  SearchRegular,
   SettingsRegular,
-  ShoppingBagRegular,
   ShieldCheckmarkRegular,
+  ShoppingBagRegular,
+  SignOutRegular,
   VehicleTruckProfileRegular,
   VideoClipRegular,
   WalletRegular,
@@ -49,7 +49,7 @@ import { MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { Language, ThemePreference } from '../api/types';
-import { t, type TranslationKey } from '../i18n/translations';
+import { LANGUAGE_METADATA, t, type TranslationKey } from '../i18n/translations';
 import { ROLE_DEFINITIONS } from '../rbac/matrix';
 import { getPortalForRole, type PortalNavGroup, type PortalNavItem } from '../rbac/portals';
 import type { RoleId } from '../rbac/types';
@@ -58,33 +58,38 @@ import { useFarm } from '../state/FarmProvider';
 import { darkTheme, lightTheme } from '../theme';
 import { DataStateSwitcher } from './DataStateSwitcher';
 
+function assetUrl(path: string): string {
+  const base = import.meta.env.BASE_URL || '/';
+  return `${base.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
+}
+
 function iconForNavItem(id: string): ReactElement {
   if (id === 'overview') return <HomeRegular />;
   if (id === 'flocks') return <PeopleRegular />;
   if (id === 'eggs') return <FoodEggRegular />;
   if (id === 'houses') return <BuildingRegular />;
-  if (id === 'vision') return <VideoClipRegular />;
+  if (id === 'vision' || id === 'cv-flock' || id === 'cv-egg' || id === 'cv-cameras' || id === 'cv-history') return <VideoClipRegular />;
   if (id === 'predict') return <ChartMultipleRegular />;
   if (id === 'alerts') return <AlertRegular />;
   if (id === 'farm-geo') return <GlobeLocationRegular />;
   if (id === 'weather') return <WeatherSunnyRegular />;
   if (id === 'analytics' || id === 'gov-analytics' || id === 'res-analytics') return <DataBarVerticalRegular />;
   if (id === 'reports' || id === 'gov-reports') return <DocumentBulletListRegular />;
-  if (id === 'localvoice') return <LocalLanguageRegular />;
-  if (id.includes('herbal') || id === 'vet-herbal' || id === 'res-herbal') return <LeafTwoRegular />;
-  if (id.includes('vet')) return <HeartPulseRegular />;
+  if (id === 'localvoice' || id === 'lv-assistant' || id === 'lv-voice' || id === 'lv-langs') return <LocalLanguageRegular />;
+  if (id.includes('herbal') || id === 'vet-herbal' || id === 'res-herbal' || id === 'lv-herbal' || id === 'market-herbs') return <LeafTwoRegular />;
+  if (id.includes('vet') || id === 'ft-health') return <HeartPulseRegular />;
   if (id.includes('market') || id.includes('buyer') || id.includes('supplier') || id.includes('hatchery')) return <ShoppingBagRegular />;
-  if (id === 'knowledge') return <BookOpenRegular />;
-  if (id === 'cooperative') return <PeopleCommunityRegular />;
-  if (id === 'sensors') return <DeviceEqRegular />;
-  if (id === 'finance' || id.startsWith('fin-')) return <WalletRegular />;
-  if (id === 'traceability') return <ShieldCheckmarkRegular />;
-  if (id === 'partners' || id === 'admin-partners') return <BuildingRegular />;
-  if (id === 'sync') return <ArrowSyncRegular />;
+  if (id === 'knowledge' || id === 'lv-knowledge') return <BookOpenRegular />;
+  if (id === 'cooperative' || id === 'connect-coop') return <PeopleCommunityRegular />;
+  if (id === 'sensors' || id === 'admin-devices') return <DeviceEqRegular />;
+  if (id === 'finance' || id === 'ft-finance' || id.startsWith('fin-')) return <WalletRegular />;
+  if (id === 'traceability' || id === 'ft-traceability' || id === 'ft-identity' || id === 'connect-permissions') return <ShieldCheckmarkRegular />;
+  if (id === 'partners' || id === 'admin-partners' || id === 'connect-institutions' || id === 'connect-integrations') return <BuildingRegular />;
+  if (id === 'sync' || id === 'admin-sync') return <ArrowSyncRegular />;
   if (id.startsWith('log-')) return <VehicleTruckProfileRegular />;
-  if (id.startsWith('dev-')) return <CodeRegular />;
+  if (id.startsWith('dev-') || id === 'connect-apis') return <CodeRegular />;
   if (id.startsWith('admin')) return <PersonSettingsRegular />;
-  if (id === 'settings') return <SettingsRegular />;
+  if (id === 'settings' || id === 'admin-settings') return <SettingsRegular />;
   return <HomeRegular />;
 }
 
@@ -164,6 +169,8 @@ function NavigationGroup({
 
 function MainNavigation({ groups }: { groups: PortalNavGroup[] }) {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { actor, signOut } = useAuth();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     groups.forEach((g, idx) => {
@@ -188,120 +195,290 @@ function MainNavigation({ groups }: { groups: PortalNavGroup[] }) {
 
   return (
     <nav className="sidebar-nav" aria-label="Main navigation">
-      {groups.map((group) => (
-        <NavigationGroup
-          key={group.id}
-          group={group}
-          isOpen={Boolean(openGroups[group.id])}
-          onToggle={() => setOpenGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }))}
+      <div className="sidebar-groups">
+        {groups.map((group) => (
+          <NavigationGroup
+            key={group.id}
+            group={group}
+            isOpen={Boolean(openGroups[group.id])}
+            onToggle={() => setOpenGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }))}
+          />
+        ))}
+      </div>
+
+      <div className="sidebar-utilities">
+        <button type="button" className="sidebar-util-btn" onClick={() => navigate('/settings')}>
+          <SettingsRegular />
+          <span>Settings</span>
+        </button>
+        <button type="button" className="sidebar-util-btn" onClick={() => navigate('/knowledge')}>
+          <QuestionCircleRegular />
+          <span>Help &amp; Support</span>
+        </button>
+        <button
+          type="button"
+          className="sidebar-util-btn"
+          onClick={() => {
+            if (actor) signOut();
+            navigate('/auth');
+          }}
+        >
+          <SignOutRegular />
+          <span>{actor ? 'Logout' : 'Sign In / Sign Up'}</span>
+        </button>
+      </div>
+
+      <div className="sidebar-promo-card">
+        <img
+          src={assetUrl('images/sidebar-rooster.jpg')}
+          alt="Healthy poultry flock"
+          className="sidebar-promo-img"
         />
-      ))}
-      <CardStatus />
+        <div className="sidebar-promo-overlay">
+          <strong>Healthy Poultry.</strong>
+          <strong>Prosperous Farmers.</strong>
+        </div>
+      </div>
     </nav>
   );
 }
 
-function CardStatus() {
-  const { state } = useFarm();
-  const { actor } = useAuth();
-  const queuedCount = state.syncQueue.filter((item) => item.status === 'Queued').length;
-  return (
-    <Card className="farm-status-card">
-      <div className="status-card__title">
-        <span className="status-dot" aria-hidden="true" />
-        <Text weight="semibold">{actor ? ROLE_DEFINITIONS[actor.activeRoleId].name : 'Signed out'}</Text>
-        <Badge appearance="filled" color={state.settings.offlineMode ? 'warning' : 'success'}>
-          {state.settings.offlineMode ? t(state.settings.language, 'offlineMode') : 'Local RBAC'}
-        </Badge>
-      </div>
-      <Text size={200}>{queuedCount} updates waiting · Connect • Innovate • Thrive</Text>
-    </Card>
-  );
+interface SearchResultItem {
+  id: string;
+  label: string;
+  category: string;
+  route: string;
 }
 
-function HeaderBar({ toggleTheme, isDark }: { toggleTheme: () => void; isDark: boolean }) {
-  const { state } = useFarm();
-  const { actor, can, switchRole } = useAuth();
+function HeaderBar({
+  toggleTheme,
+  isDark,
+  flatNavItems,
+}: {
+  toggleTheme: () => void;
+  isDark: boolean;
+  flatNavItems: PortalNavItem[];
+}) {
+  const { state, dispatch } = useFarm();
+  const { actor, switchRole } = useAuth();
   const navigate = useNavigate();
   const language = state.settings.language;
   const portal = actor ? getPortalForRole(actor.activeRoleId) : null;
-  const isSync = state.syncQueue.some((item) => item.status === 'Queued');
-  const canViewSync = can('view', 'sync_queue').allowed;
+  const openAlerts = state.extension.alerts.filter((a) => a.status !== 'Acknowledged');
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [alertsOpen, setAlertsOpen] = useState(false);
+
+  const searchResults = useMemo<SearchResultItem[]>(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const items: SearchResultItem[] = [];
+    for (const nav of flatNavItems) {
+      if (nav.label.toLowerCase().includes(q)) {
+        items.push({ id: `nav-${nav.id}`, label: nav.label, category: 'Page', route: nav.route });
+      }
+    }
+    for (const flock of state.flocks) {
+      if (flock.id.toLowerCase().includes(q) || flock.breed.toLowerCase().includes(q) || flock.house.toLowerCase().includes(q)) {
+        items.push({ id: `flock-${flock.id}`, label: `${flock.id} · ${flock.breed} (${flock.birds} birds)`, category: 'Flock', route: '/flocks' });
+      }
+    }
+    for (const partner of state.partners) {
+      if (partner.name.toLowerCase().includes(q) || partner.category.toLowerCase().includes(q)) {
+        items.push({ id: `partner-${partner.id}`, label: `${partner.name} (${partner.category})`, category: 'Partner', route: '/partners' });
+      }
+    }
+    for (const herb of state.extension.herbalNetwork?.records ?? []) {
+      if (herb.commonName.toLowerCase().includes(q) || herb.scientificName.toLowerCase().includes(q)) {
+        items.push({ id: `herb-${herb.id}`, label: `${herb.commonName} (${herb.scientificName})`, category: 'Herb', route: '/herbal' });
+      }
+    }
+    return items.slice(0, 7);
+  }, [searchQuery, flatNavItems, state.flocks, state.partners, state.extension.herbalNetwork]);
 
   return (
     <header className="app-header">
-      <Toolbar className="header-toolbar">
-        <Button
-          appearance="subtle"
+      <div className="header-brand-zone">
+        <button
+          type="button"
           className="brand-link"
           onClick={() => navigate(portal ? portal.homeRoute : '/auth')}
           aria-label="FLOCKORA portal home"
         >
-          <span className="brand-mark" aria-hidden="true"><FoodEggRegular /></span>
-          <span className="brand-name">FLOCKORA</span>
-        </Button>
-        <div className="header-context">
-          <Text weight="semibold">{portal ? portal.title : 'Authentication'}</Text>
-          {actor && actor.approvedRoleIds.length > 1 ? (
+          <img src={assetUrl('images/flockora-logo.jpg')} alt="FLOCKORA" className="brand-emblem" />
+          <span className="brand-text-col">
+            <span className="brand-name">FLOCKORA</span>
+            <span className="brand-tagline">Connect • Innovate • Thrive</span>
+          </span>
+        </button>
+      </div>
+
+      <div className="header-main-zone">
+        <div className="header-search-wrap">
+          <SearchRegular className="header-search-icon" aria-hidden="true" />
+          <input
+            type="search"
+            className="header-search-input"
+            placeholder="Search anything..."
+            aria-label="Search anything in FLOCKORA"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && searchResults.length > 0) {
+                navigate(searchResults[0]!.route);
+                setSearchQuery('');
+              }
+            }}
+          />
+          {searchResults.length > 0 ? (
+            <div className="header-search-results" role="listbox" aria-label="Search suggestions">
+              {searchResults.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="header-search-item"
+                  onClick={() => {
+                    navigate(item.route);
+                    setSearchQuery('');
+                  }}
+                >
+                  <span>{item.label}</span>
+                  <Badge appearance="tint" color="brand" size="small">{item.category}</Badge>
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="header-actions">
+          <div className="header-lang-pill" aria-label="Select application language">
+            <GlobeRegular className="header-lang-icon" />
             <Dropdown
               size="small"
-              aria-label="Switch active role workspace"
-              value={ROLE_DEFINITIONS[actor.activeRoleId].name}
-              selectedOptions={[actor.activeRoleId]}
+              aria-label="Language"
+              className="header-lang-dropdown"
+              value={LANGUAGE_METADATA[language].label}
+              selectedOptions={[language]}
               onOptionSelect={(_, d) => {
-                if (d.optionValue && d.optionValue in ROLE_DEFINITIONS) {
-                  const nextRole = d.optionValue as RoleId;
-                  const res = switchRole(nextRole);
-                  if (res.ok) navigate(getPortalForRole(nextRole).homeRoute);
+                const next = d.optionValue as Language | undefined;
+                if (next && next in LANGUAGE_METADATA) {
+                  dispatch({ type: 'update-settings', settings: { language: next } });
                 }
               }}
-              style={{ minWidth: 180 }}
             >
-              {actor.approvedRoleIds.map((rId) => (
-                <Option key={rId} value={rId} text={ROLE_DEFINITIONS[rId].name}>
-                  {ROLE_DEFINITIONS[rId].name}
+              {(['en', 'lg', 'nyn', 'ttj'] as Language[]).map((code) => (
+                <Option key={code} value={code} text={LANGUAGE_METADATA[code].label}>
+                  {LANGUAGE_METADATA[code].label}
                 </Option>
               ))}
             </Dropdown>
-          ) : (
-            <Badge appearance="tint" color="success" icon={<span className="status-dot" />}>
-              {actor ? ROLE_DEFINITIONS[actor.activeRoleId].name : 'Guest'}
-            </Badge>
-          )}
-        </div>
-        <div className="header-actions">
+          </div>
+
+          <div className="header-bell-wrap">
+            <button
+              type="button"
+              className="header-bell-btn"
+              aria-label={`Notifications (${openAlerts.length} open)`}
+              onClick={() => setAlertsOpen((v) => !v)}
+            >
+              <AlertRegular />
+              {openAlerts.length > 0 ? (
+                <span className="header-bell-badge">{openAlerts.length}</span>
+              ) : null}
+            </button>
+            {alertsOpen ? (
+              <div className="header-alerts-popover" role="dialog" aria-label="Open farm alerts">
+                <div className="header-alerts-head">
+                  <strong>Farm Alerts ({openAlerts.length})</strong>
+                  <Button size="small" appearance="subtle" onClick={() => { setAlertsOpen(false); navigate('/alerts'); }}>
+                    View all
+                  </Button>
+                </div>
+                {openAlerts.length === 0 ? (
+                  <Text size={200} className="muted-copy">No open alerts.</Text>
+                ) : (
+                  openAlerts.slice(0, 4).map((alert) => (
+                    <button
+                      key={alert.id}
+                      type="button"
+                      className="header-alert-item"
+                      onClick={() => {
+                        setAlertsOpen(false);
+                        navigate('/alerts');
+                      }}
+                    >
+                      <span className="header-alert-title">{alert.title}</span>
+                      <Badge size="small" color={alert.severity === 'High' ? 'danger' : 'warning'}>{alert.severity}</Badge>
+                    </button>
+                  ))
+                )}
+              </div>
+            ) : null}
+          </div>
+
           <Button
             appearance="subtle"
-            icon={<PersonSwapRegular />}
-            onClick={() => navigate('/auth')}
-            aria-label="Sign in, Sign up, and Portals"
-          >
-            Sign In / Sign Up
-          </Button>
-          <ToolbarButton
+            size="small"
+            className="header-theme-btn"
             aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
             title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
             icon={isDark ? <WeatherSunnyRegular /> : <WeatherMoonRegular />}
             onClick={toggleTheme}
           />
-          {canViewSync ? (
-            <Button
-              appearance="subtle"
-              icon={<ArrowSyncRegular />}
-              className={isSync ? 'header-sync header-sync--pending' : 'header-sync'}
-              onClick={() => navigate('/sync')}
-            >
-              {isSync ? `${state.syncQueue.filter((item) => item.status === 'Queued').length} queued` : 'Synced'}
-            </Button>
-          ) : null}
-          <Button appearance="subtle" onClick={() => navigate('/auth')} aria-label="Active profile">
-            <div className="profile-chip" style={{ borderInlineStart: 0, paddingInlineStart: 0 }}>
-              <Avatar name={actor?.fullName ?? t(language, 'profile')} size={32} color="brand" />
-              <span className="profile-chip__name">{actor ? actor.fullName.split(' ')[0] : 'Sign in'}</span>
+
+          <div className="header-user-pill">
+            {actor ? (
+              <img
+                src={assetUrl('images/avatar-farmer.jpg')}
+                alt={actor.fullName}
+                className="header-avatar"
+              />
+            ) : (
+              <Avatar name="Guest" size={36} color="brand" />
+            )}
+            <div className="header-user-meta">
+              <button
+                type="button"
+                className="header-user-name-btn"
+                onClick={() => navigate('/auth')}
+                aria-label="Sign In / Sign Up"
+              >
+                {actor ? actor.fullName : 'Sign In / Sign Up'}
+              </button>
+              {actor && actor.approvedRoleIds.length > 1 ? (
+                <Dropdown
+                  size="small"
+                  aria-label="Switch active role workspace"
+                  className="header-role-select"
+                  value={ROLE_DEFINITIONS[actor.activeRoleId].name}
+                  selectedOptions={[actor.activeRoleId]}
+                  onOptionSelect={(_, d) => {
+                    if (d.optionValue && d.optionValue in ROLE_DEFINITIONS) {
+                      const nextRole = d.optionValue as RoleId;
+                      const res = switchRole(nextRole);
+                      if (res.ok) navigate(getPortalForRole(nextRole).homeRoute);
+                    }
+                  }}
+                >
+                  {actor.approvedRoleIds.map((rId) => (
+                    <Option key={rId} value={rId} text={ROLE_DEFINITIONS[rId].name}>
+                      {ROLE_DEFINITIONS[rId].name}
+                    </Option>
+                  ))}
+                </Dropdown>
+              ) : (
+                <button
+                  type="button"
+                  className="header-user-role-btn"
+                  onClick={() => navigate('/auth')}
+                >
+                  {actor ? ROLE_DEFINITIONS[actor.activeRoleId].name : 'Guest · Switch role'}
+                </button>
+              )}
             </div>
-          </Button>
+          </div>
         </div>
-      </Toolbar>
+      </div>
     </header>
   );
 }
@@ -313,9 +490,9 @@ function RouteTransition({ children }: { children: ReactNode }) {
     <motion.div
       key={location.pathname}
       className="route-content"
-      initial={{ opacity: 0, y: reduceMotion ? 0 : 10 }}
+      initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.4, 0, 0.2, 1] }}
+      transition={{ duration: reduceMotion ? 0 : 0.2, ease: [0.4, 0, 0.2, 1] }}
     >
       {children}
     </motion.div>
@@ -400,15 +577,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     <FluentProvider theme={resolvedTheme} className={isDark ? 'app app--dark' : 'app'}>
       <MotionConfig reducedMotion="user">
         <div className="app-frame">
-          <HeaderBar toggleTheme={toggleTheme} isDark={isDark} />
+          <HeaderBar toggleTheme={toggleTheme} isDark={isDark} flatNavItems={flatItems} />
           {(!networkOnline || state.settings.offlineMode || offlineReady || installPrompt) ? (
             <div className="pwa-status-strip" role="status">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {!networkOnline || state.settings.offlineMode ? <WifiOffRegular /> : <ShieldCheckmarkRegular />}
                 <span>
                   {!networkOnline || state.settings.offlineMode
-                    ? 'Offline Mode Active — Cached PWA shell & local IndexedDB storage keep all farm records operational.'
-                    : 'FLOCKORA PWA ready for offline installation · Local IndexedDB & localStorage active.'}
+                    ? 'Offline Mode Active — Cached PWA shell & local storage keep all farm records operational.'
+                    : 'FLOCKORA PWA ready for offline installation · Local storage active.'}
                 </span>
               </div>
               {installPrompt ? (
@@ -450,10 +627,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             </TabList>
             <main className="app-main" id="main-content">
               <RouteTransition>{children}</RouteTransition>
-              <footer className="app-footer">
-                <span>FLOCKORA · The Intelligent Poultry Ecosystem · Connect • Innovate • Thrive</span>
-                <span>{actor ? `${actor.fullName} (${ROLE_DEFINITIONS[actor.activeRoleId].name})` : 'Unauthenticated'} · Local RBAC Demo</span>
-              </footer>
             </main>
           </div>
           <DataStateSwitcher />

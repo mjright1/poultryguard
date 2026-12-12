@@ -7,6 +7,7 @@ import type {
   VisionSession,
 } from './types';
 import { makeRecordId } from '../utils/records';
+import { runBrowserVisionInference } from './browserVision';
 
 export interface CVModelStatus {
   mode: VisionMode;
@@ -177,6 +178,7 @@ export interface SubmitVisionParams {
   videoSource: string;
   sourceType: 'recorded_upload' | 'live_camera_prep';
   file: File | null;
+  liveCanvas?: HTMLCanvasElement | null;
   collectionZone?: EggCollectionZone;
   eggGrade?: EggBatch['grade'];
 }
@@ -218,7 +220,46 @@ export async function submitVisionSession(params: SubmitVisionParams): Promise<V
     const raw = (await res.json()) as RawCVSession;
     return mapRawSession(raw, params.flockId, params.eggGrade);
   } catch (err) {
-    // Offline/unreachable CV service: create an honest local awaiting-service session without fabricating AI counts
+    // Fallback to genuine in-browser TensorFlow.js COCO-SSD / Canvas contour detector when a media source is available
+    if (params.file || params.liveCanvas) {
+      const browserResult = await runBrowserVisionInference({
+        mode: params.mode,
+        file: params.file,
+        liveCanvas: params.liveCanvas,
+        collectionZone: params.collectionZone,
+      });
+      if (browserResult.available) {
+        return {
+          id: makeRecordId('cv-browser'),
+          mode: params.mode,
+          farmId: params.farmId,
+          farmName: params.farmName,
+          houseId: params.houseId,
+          houseName: params.houseName,
+          flockId: params.flockId,
+          createdAt: new Date().toISOString(),
+          videoSource: params.videoSource,
+          sourceType: params.sourceType,
+          modelVersion: browserResult.modelVersion,
+          modelAvailable: true,
+          originalDetectedCount: browserResult.detectedCount,
+          reviewedCount: null,
+          uncertainDetections: browserResult.uncertainDetections,
+          reviewer: null,
+          reviewedAt: null,
+          processingStatus: 'awaiting_review',
+          statusMessage: browserResult.statusMessage,
+          averageConfidence: browserResult.averageConfidence,
+          collectionZone: params.collectionZone,
+          sampleFrames: browserResult.sampleFrames,
+          postedToEggLedger: false,
+          postedEggBatchId: null,
+          eggGrade: params.eggGrade,
+        };
+      }
+    }
+
+    // Offline/unreachable CV service with no decodable browser frame: honest awaiting-service session
     return {
       id: makeRecordId('cv-local'),
       mode: params.mode,
@@ -254,7 +295,7 @@ export async function postSessionReviewToCVService(
   reviewedCount: number,
   reviewer: string,
 ): Promise<void> {
-  if (sessionId.startsWith('cv-local-')) return;
+  if (sessionId.startsWith('cv-local-') || sessionId.startsWith('cv-browser-')) return;
   try {
     await fetch(`${CV_API_BASE}/cv/v1/sessions/${encodeURIComponent(sessionId)}/review`, {
       method: 'POST',

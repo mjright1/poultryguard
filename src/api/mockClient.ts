@@ -61,7 +61,7 @@ export const seedState: FarmState = {
     offlineMode: false,
     profileName: 'Joseph Mukasa',
     farmName: 'Kawempe Farm',
-    theme: 'system',
+    theme: 'light',
   },
   taskCount: 4,
   extension: {
