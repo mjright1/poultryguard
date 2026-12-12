@@ -600,12 +600,14 @@ select:focus-visible,
   margin-bottom: 2px;
 }
 
-.page-title h1 {
-  margin: 3px 0 4px;
+.page-title h1,
+.page-title .fui-Title1 {
+  display: block !important;
+  margin: 4px 0 6px !important;
   color: var(--text-main);
   font-size: clamp(24px, 2.2vw, 30px);
-  font-weight: 650;
-  letter-spacing: -0.035em;
+  font-weight: 700;
+  letter-spacing: -0.03em;
   line-height: 1.2;
 }
 
@@ -693,21 +695,26 @@ select:focus-visible,
   content: "";
 }
 
-.hero-panel h2 {
-  max-width: 28ch;
-  margin: 0 0 6px;
-  color: #fff;
-  font-size: clamp(20px, 2.2vw, 27px);
-  font-weight: 800;
+.hero-panel h2,
+.hero-content .fui-Title3 {
+  display: block !important;
+  max-width: 30ch;
+  margin: 0 0 8px !important;
+  color: #ffffff !important;
+  font-size: clamp(20px, 2.2vw, 27px) !important;
+  font-weight: 800 !important;
   letter-spacing: -0.025em;
-  line-height: 1.15;
+  line-height: 1.18 !important;
 }
 
-.hero-panel p {
-  max-width: 70ch;
-  margin: 0;
-  color: rgba(255, 255, 255, 0.92);
-  font-size: 13.5px;
+.hero-panel p,
+.hero-content .fui-Body1 {
+  display: block !important;
+  max-width: 72ch;
+  margin: 0 !important;
+  color: rgba(255, 255, 255, 0.94) !important;
+  font-size: 13.5px !important;
+  line-height: 1.45 !important;
 }
 
 .hero-actions {
@@ -758,23 +765,21 @@ select:focus-visible,
   font-weight: 700 !important;
 }
 
+.hero-panel .fui-Button--primary,
 .hero-panel .fui-Button[data-appearance="primary"] {
   background: #229947 !important;
   border: 0 !important;
   color: #ffffff !important;
 }
 
-.hero-panel .fui-Button:not([data-appearance="primary"]) {
-  color: #fff;
+.hero-panel .fui-Button:not(.fui-Button--primary):not([data-appearance="primary"]) {
+  color: #ffffff !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.72) !important;
+  background: rgba(255, 255, 255, 0.16) !important;
 }
 
-.hero-panel .fui-Button[data-appearance="secondary"] {
-  border-color: rgba(255, 255, 255, 0.65);
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.hero-panel .fui-Button[data-appearance="secondary"]:hover {
-  background: rgba(255, 255, 255, 0.24);
+.hero-panel .fui-Button:not(.fui-Button--primary):not([data-appearance="primary"]):hover {
+  background: rgba(255, 255, 255, 0.28) !important;
 }
 
 .metric-grid {
@@ -3137,10 +3142,10 @@ select:focus-visible,
 
 .mode-pill-btn {
   padding: 7px 16px;
-  border: 0;
+  border: 0 !important;
   border-radius: 999px;
-  background: transparent;
-  color: #3f5246;
+  background: transparent !important;
+  color: #3f5246 !important;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -3148,8 +3153,8 @@ select:focus-visible,
 }
 
 .mode-pill-btn--active {
-  background: #19873c;
-  color: #ffffff;
+  background: #19873c !important;
+  color: #ffffff !important;
   box-shadow: 0 2px 6px rgba(25, 135, 60, 0.25);
 }
 
@@ -3211,15 +3216,14 @@ select:focus-visible,
 .module-showcase-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .module-showcase-title strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  white-space: normal;
 }
 
 .module-showcase-icon {

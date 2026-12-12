@@ -108,8 +108,8 @@ function groupHasActiveRoute(group: PortalNavGroup, pathname: string, search: st
   const normPath = pathname === '/overview' ? '/' : pathname;
   const full = `${normPath}${search}`;
   return group.items.some((item) => {
-    const itemPath = item.route.split('?')[0];
-    return item.route === full || itemPath === normPath;
+    if (item.route === full) return true;
+    return !item.route.includes('?') && item.route === normPath && !search;
   });
 }
 
@@ -125,10 +125,11 @@ function NavigationGroup({
   const { state } = useFarm();
   const location = useLocation();
   const navigate = useNavigate();
-  const currentFull = `${location.pathname === '/overview' ? '/' : location.pathname}${location.search}`;
+  const normPath = location.pathname === '/overview' ? '/' : location.pathname;
+  const currentFull = `${normPath}${location.search}`;
   const selectedRoute =
     group.items.find((item) => item.route === currentFull)?.route
-    ?? group.items.find((item) => item.route.split('?')[0] === (location.pathname === '/overview' ? '/' : location.pathname))?.route
+    ?? group.items.find((item) => !item.route.includes('?') && item.route === normPath && !location.search)?.route
     ?? '';
 
   return (
