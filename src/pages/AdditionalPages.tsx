@@ -28,8 +28,10 @@ import type {
 } from '../api/types';
 import { makeAudit, makeRecordId } from '../utils/records';
 import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
+import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { SEED_AGRI_CREDIT, calculateTrustScore, mintBiologicalCollateralCertificate } from '../finance/agriCredit';
 import { getHuaweiServiceStatuses } from '../cloud/huaweiAdapters';
+import { resolveActiveFarmContext } from '../utils/farmContext';
 import { fetchLiveWeather, readCachedWeather, type LiveWeatherSnapshot } from '../api/weatherClient';
 import { HeroPanel, ValueChainStrip, type ShowcaseTone } from '../components/PagePrimitives';
 import { BarChartVisual, ClimateBar, RadialGauge, TrendAreaChart } from '../components/VisualCharts';
@@ -209,7 +211,7 @@ export function HousesPage() {
           <label>House or pen name<Input required maxLength={40} value={name} onChange={(_, data) => setName(data.value)} placeholder="e.g. Brooder pen" /></label>
           <label>Housing type<Select value={houseType} onChange={(_, data) => setHouseType(data.value)}><option>Deep litter</option><option>Cage-free layer</option><option>Brooder pen</option><option>Free range shelter</option></Select></label>
           <label>Capacity<Input required type="number" min={1} max={100000} value={capacity} onChange={(_, data) => setCapacity(data.value)} /></label>
-          <label>Assigned flock<Select value={flockId} onChange={(_, data) => setFlockId(data.value)}>{state.flocks.map((flock) => <option key={flock.id} value={flock.id}>{flock.id}</option>)}</Select></label>
+          <label>Assigned flock<Select value={flockId} onChange={(_, data) => setFlockId(data.value)}>{resolveActiveFarmContext(state).farmFlocks.map((flock) => <option key={flock.id} value={flock.id}>{flock.id} · {flock.breed}</option>)}</Select></label>
           <Button type="submit" appearance="primary" icon={<AddRegular />}>Add housing record</Button>
         </form>
       </Panel>
@@ -709,6 +711,10 @@ export function FinancePage() {
   const expenses = extension.finance.filter((entry) => entry.type === 'Expense').reduce((sum, entry) => sum + entry.amount, 0);
   const trust = calculateTrustScore(state);
   const credit = extension.agriCredit ?? SEED_AGRI_CREDIT;
+  const connectOrgs = (extension.connect ?? SEED_CONNECT_STATE).organizations.filter(
+    (org) => org.category === 'bank' || org.category === 'sacco' || org.category === 'insurer',
+  );
+  const financialPartners = connectOrgs.length > 0 ? connectOrgs : SEED_CONNECT_STATE.organizations.filter((o) => o.category === 'bank' || o.category === 'sacco');
   const latestCert = credit.certificates[0];
 
   const mintCertificate = async () => {
@@ -808,7 +814,7 @@ export function FinancePage() {
 
       <Panel title="Apply for Closed-Loop Input Credit (Requires Financial Institution Assessment)">
         <form className="expanded-form" onSubmit={submitCreditApplication}>
-          <label>Partner Institution<Select value={creditInstitution} onChange={(_, d) => setCreditInstitution(d.value)}><option>Green Acre SACCO</option><option>AgriTrust Commercial Bank (Demo)</option></Select></label>
+          <label>Partner Institution<Select value={creditInstitution} onChange={(_, d) => setCreditInstitution(d.value)}>{financialPartners.map((org) => <option key={org.id} value={org.name}>{org.name} ({org.verificationStatus})</option>)}</Select></label>
           <label>Requested Credit Line (UGX)<Input required type="number" min={50000} step={10000} value={creditAmount} onChange={(_, d) => setCreditAmount(d.value)} /></label>
           <label className="expanded-form__wide">Input Purpose (Feed / Chicks / Vaccines)<Input required value={creditPurpose} onChange={(_, d) => setCreditPurpose(d.value)} /></label>
           <Button type="submit" appearance="primary" disabled={!latestCert}>Submit to Institution for Independent Review</Button>

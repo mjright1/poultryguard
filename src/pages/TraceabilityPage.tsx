@@ -36,6 +36,7 @@ import { usePreviewState } from '../hooks/usePreviewState';
 import { t } from '../i18n/translations';
 import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
+import { resolveActiveFarmContext } from '../utils/farmContext';
 import { currentTimeLabel, makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
 import { DataRegion, HeroPanel, PageTitle, SectionHeading, FormError } from '../components/PagePrimitives';
@@ -55,6 +56,13 @@ export function TraceabilityPage() {
   const previewState = usePreviewState();
 
   const connect = state.extension.connect ?? SEED_CONNECT_STATE;
+  const farmCtx = resolveActiveFarmContext(state);
+  const liveRecordOptions = [
+    `${farmCtx.activeFarmName} Production Profile`,
+    ...farmCtx.farmFlocks.map((f) => `${f.id} · ${f.breed} (${f.birds} birds)`),
+    ...farmCtx.farmHouses.map((h) => `${h.name} · Environment & Water Log`),
+    ...state.eggs.slice(0, 4).map((e) => `${e.id} · Egg Batch (${e.count} ${e.grade})`),
+  ];
   const canApproveConsent = can('approve', 'consent_sharing').allowed;
   const canRevokeConsent = can('revoke', 'consent_sharing').allowed;
 
@@ -354,7 +362,7 @@ export function TraceabilityPage() {
           </Field>
           <Field label="Record label" required>
             <Dropdown value={record} selectedOptions={record ? [record] : []} onOptionSelect={(_, data) => setRecord(data.optionValue ?? '')}>
-              {['FLOCK-A1 batch', 'House 1 environment log', 'EG-2026-1209-A', 'Producer profile (limited)'].map((item) => <Option key={item} value={item} text={item}>{item}</Option>)}
+              {liveRecordOptions.map((item) => <Option key={item} value={item} text={item}>{item}</Option>)}
             </Dropdown>
           </Field>
           <Field label="Data categories">

@@ -835,7 +835,7 @@ export function AdminPortalPage() {
         {activeTab === 'permissions' ? (
           <div style={{ padding: 20 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
-              <Field label="Configure permissions for role" style={{ minWidth: 300 }}>
+              <Field label="Configure permissions for role" style={{ minWidth: 0, width: '100%', maxWidth: 340 }}>
                 <Dropdown
                   value={ROLE_DEFINITIONS[selectedRoleMatrix].name}
                   selectedOptions={[selectedRoleMatrix]}

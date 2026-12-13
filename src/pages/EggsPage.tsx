@@ -33,6 +33,7 @@ import type { EggBatch } from '../api/types';
 import { usePreviewState } from '../hooks/usePreviewState';
 import { t } from '../i18n/translations';
 import { useFarm } from '../state/FarmProvider';
+import { resolveActiveFarmContext } from '../utils/farmContext';
 import { currentTimeLabel, makeAudit, newEggBatchId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
 import { DataRegion, HeroPanel, PageTitle, SectionHeading, FormError } from '../components/PagePrimitives';
@@ -41,13 +42,14 @@ type EggTab = 'collection' | 'quality' | 'reconciliation';
 
 export function EggsPage() {
   const { state, dispatch } = useFarm();
+  const farmCtx = resolveActiveFarmContext(state);
   const language = state.settings.language;
   const location = useLocation();
   const previewState = usePreviewState();
   const [activeTab, setActiveTab] = useState<EggTab>('collection');
   const [collectionDate, setCollectionDate] = useState('2026-12-09');
-  const [flockId, setFlockId] = useState(state.flocks[0]?.id ?? '');
-  const [grade, setGrade] = useState<EggBatch['grade'] | ''>('');
+  const [flockId, setFlockId] = useState(farmCtx.farmFlocks[0]?.id ?? state.flocks[0]?.id ?? '');
+  const [grade, setGrade] = useState<EggBatch['grade'] | ''>('Large');
   const [count, setCount] = useState('');
   const [quality, setQuality] = useState('92');
   const [error, setError] = useState('');
@@ -165,8 +167,15 @@ export function EggsPage() {
                 <Input type="date" value={collectionDate} onChange={(_, data) => setCollectionDate(data.value)} />
               </Field>
               <Field label="Flock" required>
-                <Dropdown value={flockId} selectedOptions={flockId ? [flockId] : []} onOptionSelect={(_, data) => setFlockId(data.optionValue ?? '')}>
-                  {state.flocks.map((flock) => <Option key={flock.id} value={flock.id} text={`${flock.id} · ${flock.house}`}>{flock.id} · {flock.house}</Option>)}
+                <Dropdown
+                  value={(() => {
+                    const chosen = state.flocks.find((f) => f.id === flockId);
+                    return chosen ? `${chosen.id} · ${chosen.breed} (${chosen.house})` : flockId;
+                  })()}
+                  selectedOptions={flockId ? [flockId] : []}
+                  onOptionSelect={(_, data) => setFlockId(data.optionValue ?? '')}
+                >
+                  {farmCtx.farmFlocks.map((flock) => <Option key={flock.id} value={flock.id} text={`${flock.id} · ${flock.breed} (${flock.house})`}>{flock.id} · {flock.breed} ({flock.house})</Option>)}
                 </Dropdown>
               </Field>
               <Field label="Egg grade" required>

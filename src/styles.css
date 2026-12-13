@@ -475,9 +475,15 @@ select:focus-visible,
   min-height: 36px;
   padding-inline: 10px;
   border-radius: 8px;
-  color: rgba(255, 255, 255, 0.86) !important;
+  color: #f0fdf4 !important;
   text-align: start;
   font-size: 13px;
+}
+
+.navigation-tabs [role="tab"] .fui-Tab__content,
+.navigation-tabs [role="tab"] .fui-Tab__icon {
+  color: #f0fdf4 !important;
+  opacity: 0.94;
 }
 
 .navigation-tabs [role="tab"]:hover {
@@ -1847,6 +1853,51 @@ select:focus-visible,
     padding-inline: 14px;
   }
 
+  .mobile-drawer-toggle {
+    display: inline-flex !important;
+  }
+
+  .app-header {
+    flex-wrap: wrap;
+    height: auto !important;
+    min-height: 60px;
+  }
+
+  .header-brand-zone {
+    width: 100% !important;
+    flex-basis: 100% !important;
+    justify-content: flex-start;
+    padding: 8px 14px;
+    border-inline-end: 0 !important;
+    border-bottom: 1px solid #e4ebe6;
+  }
+
+  .header-main-zone {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 14px;
+  }
+
+  .header-search-wrap {
+    order: 2;
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+
+  .header-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .header-lang-pill {
+    max-width: 100%;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+
   .header-context {
     display: none;
   }
@@ -1856,12 +1907,35 @@ select:focus-visible,
   }
 
   .app-sidebar {
-    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 120;
+    width: min(84vw, 290px) !important;
+    max-height: 100vh;
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform 200ms ease;
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0.28);
+  }
+
+  .app-sidebar.app-sidebar--drawer-open {
+    display: flex !important;
+    transform: translateX(0);
+  }
+
+  .mobile-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background: rgba(8, 22, 13, 0.56);
+    backdrop-filter: blur(2px);
   }
 
   .app-workspace > .mobile-navigation {
     position: sticky;
-    inset-block-start: 64px;
+    inset-block-start: 0;
     z-index: 10;
     display: flex;
     width: 100%;
@@ -4735,6 +4809,100 @@ select:focus-visible,
 @media (max-width: 1120px) {
   .cv-studio-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ===== Global Cross-Device Dropdown & Select Normalization (Desktop + Mobile + APK WebView) ===== */
+.mobile-drawer-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-inline-end: 8px;
+  border: 1px solid #cce3d3;
+  border-radius: 10px;
+  background: #f0fdf4;
+  color: #0f5629;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mobile-drawer-header {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .mobile-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 10px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  }
+}
+
+.fui-Dropdown {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+.fui-Dropdown__button {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fui-FluentProvider .fui-Select,
+.fui-Select {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+.fui-FluentProvider select.fui-Select__select,
+.fui-FluentProvider .fui-Select > select,
+.fui-Select__select {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-image: none !important;
+  padding-inline-end: 32px !important;
+  min-height: 36px;
+}
+
+.fui-FluentProvider .fui-Select > select::-ms-expand {
+  display: none;
+}
+
+.fui-Listbox {
+  max-width: calc(100vw - 24px) !important;
+  max-height: min(55vh, 340px) !important;
+  overflow-y: auto !important;
+  z-index: 10000 !important;
+}
+
+.fui-Option {
+  min-height: 38px;
+}
+
+.header-country-dropdown,
+.header-lang-dropdown,
+.header-role-select {
+  min-width: 0 !important;
+  width: auto !important;
+}
+
+@media (max-width: 560px) {
+  .header-user-pill {
+    padding-inline-start: 6px;
+    border-inline-start: 0;
+  }
+
+  .header-alerts-popover {
+    right: -40px;
+    width: min(92vw, 310px);
   }
 }
 

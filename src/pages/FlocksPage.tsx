@@ -35,6 +35,7 @@ import type { TraceCapture } from '../api/types';
 import { usePreviewState } from '../hooks/usePreviewState';
 import { t } from '../i18n/translations';
 import { useFarm } from '../state/FarmProvider';
+import { resolveActiveFarmContext } from '../utils/farmContext';
 import { makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
 import { DataRegion, HeroPanel, PageTitle, SectionHeading, FormError } from '../components/PagePrimitives';
@@ -43,6 +44,7 @@ type FlockTab = 'inventory' | 'health' | 'captures';
 
 export function FlocksPage() {
   const { state, dispatch } = useFarm();
+  const farmCtx = resolveActiveFarmContext(state);
   const language = state.settings.language;
   const location = useLocation();
   const previewState = usePreviewState();
@@ -54,8 +56,8 @@ export function FlocksPage() {
   const [captureDialog, setCaptureDialog] = useState(false);
   const [breed, setBreed] = useState('');
   const [birds, setBirds] = useState('');
-  const [house, setHouse] = useState('House 1');
-  const [eventFlock, setEventFlock] = useState(state.flocks[0]?.id ?? '');
+  const [house, setHouse] = useState(farmCtx.farmHouses[0]?.name ?? 'House 1');
+  const [eventFlock, setEventFlock] = useState(farmCtx.farmFlocks[0]?.id ?? state.flocks[0]?.id ?? '');
   const [eventType, setEventType] = useState('Routine observation');
   const [eventNote, setEventNote] = useState('');
   const [capture, setCapture] = useState<TraceCapture | null>(null);
@@ -182,7 +184,7 @@ export function FlocksPage() {
             <div className="filters-row">
               <Field label="House">
                 <Dropdown value={houseFilter} selectedOptions={[houseFilter]} onOptionSelect={(_, data) => setHouseFilter(data.optionValue ?? 'All houses')}>
-                  {['All houses', 'House 1', 'House 2', 'House 3'].map((option) => <Option key={option} value={option} text={option}>{option}</Option>)}
+                  {['All houses', ...Array.from(new Set([...farmCtx.farmHouses.map((h) => h.name), ...state.flocks.map((f) => f.house)]))].map((option) => <Option key={option} value={option} text={option}>{option}</Option>)}
                 </Dropdown>
               </Field>
               <Field label="Breed">
@@ -263,8 +265,8 @@ export function FlocksPage() {
             <Input type="number" min="1" value={birds} onChange={(_, data) => setBirds(data.value)} placeholder="Enter whole-number count" />
           </Field>
           <Field label="House" required>
-            <Dropdown value={house} selectedOptions={[house]} onOptionSelect={(_, data) => setHouse(data.optionValue ?? 'House 1')}>
-              {['House 1', 'House 2', 'House 3', 'House 4'].map((item) => <Option key={item} value={item} text={item}>{item}</Option>)}
+            <Dropdown value={house} selectedOptions={[house]} onOptionSelect={(_, data) => setHouse(data.optionValue ?? farmCtx.farmHouses[0]?.name ?? 'House 1')}>
+              {Array.from(new Set([...farmCtx.farmHouses.map((h) => h.name), 'House 1'])).map((item) => <Option key={item} value={item} text={item}>{item}</Option>)}
             </Dropdown>
           </Field>
           {error ? <FormError>{error}</FormError> : null}
@@ -278,8 +280,15 @@ export function FlocksPage() {
       <AppDialog open={healthDialog} title="Record a health observation" description="Record what you observed for review; this tool does not diagnose animal health." onClose={() => { setHealthDialog(false); setError(''); }} actions={null}>
         <form className="dialog-form" onSubmit={saveHealthEvent}>
           <Field label="Flock" required>
-            <Dropdown value={eventFlock} selectedOptions={[eventFlock]} onOptionSelect={(_, data) => setEventFlock(data.optionValue ?? '')}>
-              {state.flocks.map((flock) => <Option key={flock.id} value={flock.id} text={`${flock.id} · ${flock.house}`}>{flock.id} · {flock.house}</Option>)}
+            <Dropdown
+              value={(() => {
+                const chosen = state.flocks.find((f) => f.id === eventFlock);
+                return chosen ? `${chosen.id} · ${chosen.breed} (${chosen.house})` : eventFlock;
+              })()}
+              selectedOptions={eventFlock ? [eventFlock] : []}
+              onOptionSelect={(_, data) => setEventFlock(data.optionValue ?? '')}
+            >
+              {farmCtx.farmFlocks.map((flock) => <Option key={flock.id} value={flock.id} text={`${flock.id} · ${flock.breed} (${flock.house})`}>{flock.id} · {flock.breed} ({flock.house})</Option>)}
             </Dropdown>
           </Field>
           <Field label="Observation type" required>

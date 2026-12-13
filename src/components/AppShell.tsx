@@ -126,10 +126,12 @@ function NavigationGroup({
   group,
   isOpen,
   onToggle,
+  onNavigate,
 }: {
   group: PortalNavGroup;
   isOpen: boolean;
   onToggle: () => void;
+  onNavigate?: () => void;
 }) {
   const { state } = useFarm();
   const location = useLocation();
@@ -163,11 +165,22 @@ function NavigationGroup({
           className="navigation-tabs"
           onTabSelect={(_, data) => {
             const item = group.items.find((entry) => entry.route === data.value);
-            if (item) navigate(item.route);
+            if (item) {
+              navigate(item.route);
+              onNavigate?.();
+            }
           }}
         >
           {group.items.map((item) => (
-            <Tab key={item.id} value={item.route} icon={iconForNavItem(item.id)} onClick={() => navigate(item.route)}>
+            <Tab
+              key={item.id}
+              value={item.route}
+              icon={iconForNavItem(item.id)}
+              onClick={() => {
+                navigate(item.route);
+                onNavigate?.();
+              }}
+            >
               {resolveNavLabel(item, state.settings.language)}
             </Tab>
           ))}
@@ -177,7 +190,7 @@ function NavigationGroup({
   );
 }
 
-function MainNavigation({ groups }: { groups: PortalNavGroup[] }) {
+function MainNavigation({ groups, onNavigate }: { groups: PortalNavGroup[]; onNavigate?: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { actor, signOut } = useAuth();
@@ -212,16 +225,17 @@ function MainNavigation({ groups }: { groups: PortalNavGroup[] }) {
             group={group}
             isOpen={Boolean(openGroups[group.id])}
             onToggle={() => setOpenGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }))}
+            onNavigate={onNavigate}
           />
         ))}
       </div>
 
       <div className="sidebar-utilities">
-        <button type="button" className="sidebar-util-btn" onClick={() => navigate('/settings')}>
+        <button type="button" className="sidebar-util-btn" onClick={() => { navigate('/settings'); onNavigate?.(); }}>
           <SettingsRegular />
           <span>Settings</span>
         </button>
-        <button type="button" className="sidebar-util-btn" onClick={() => navigate('/knowledge')}>
+        <button type="button" className="sidebar-util-btn" onClick={() => { navigate('/knowledge'); onNavigate?.(); }}>
           <QuestionCircleRegular />
           <span>Help &amp; Support</span>
         </button>
@@ -231,6 +245,7 @@ function MainNavigation({ groups }: { groups: PortalNavGroup[] }) {
           onClick={() => {
             if (actor) signOut();
             navigate('/auth');
+            onNavigate?.();
           }}
         >
           <SignOutRegular />
@@ -264,10 +279,14 @@ function HeaderBar({
   toggleTheme,
   isDark,
   flatNavItems,
+  mobileMenuOpen,
+  onToggleMobileMenu,
 }: {
   toggleTheme: () => void;
   isDark: boolean;
   flatNavItems: PortalNavItem[];
+  mobileMenuOpen: boolean;
+  onToggleMobileMenu: () => void;
 }) {
   const { state, dispatch } = useFarm();
   const { actor, switchRole } = useAuth();
@@ -309,6 +328,19 @@ function HeaderBar({
   return (
     <header className="app-header">
       <div className="header-brand-zone">
+        <button
+          type="button"
+          className="mobile-drawer-toggle"
+          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={mobileMenuOpen}
+          onClick={onToggleMobileMenu}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
         <button
           type="button"
           className="brand-link"
@@ -553,8 +585,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [networkOnline, setNetworkOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [offlineReady, setOfflineReady] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const isDark = isDarkPreference(state.settings.theme, systemDark);
   const resolvedTheme = isDark ? darkTheme : lightTheme;
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -617,7 +654,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     <FluentProvider theme={resolvedTheme} className={isDark ? 'app app--dark' : 'app'}>
       <MotionConfig reducedMotion="user">
         <div className="app-frame">
-          <HeaderBar toggleTheme={toggleTheme} isDark={isDark} flatNavItems={flatItems} />
+          <HeaderBar
+            toggleTheme={toggleTheme}
+            isDark={isDark}
+            flatNavItems={flatItems}
+            mobileMenuOpen={mobileMenuOpen}
+            onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
+          />
           {(!networkOnline || state.settings.offlineMode || offlineReady || installPrompt) ? (
             <div className="pwa-status-strip" role="status">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -643,8 +686,21 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           ) : null}
           <div className="app-workspace">
-            <aside className="app-sidebar">
-              <MainNavigation groups={authorizedGroups} />
+            {mobileMenuOpen ? (
+              <div
+                className="mobile-drawer-backdrop"
+                aria-hidden="true"
+                onClick={() => setMobileMenuOpen(false)}
+              />
+            ) : null}
+            <aside className={mobileMenuOpen ? 'app-sidebar app-sidebar--drawer-open' : 'app-sidebar'}>
+              <div className="mobile-drawer-header">
+                <strong style={{ color: '#ffffff', fontSize: 15 }}>FLOCKORA Menu</strong>
+                <Button size="small" appearance="subtle" style={{ color: '#ffffff' }} onClick={() => setMobileMenuOpen(false)}>
+                  Close ✕
+                </Button>
+              </div>
+              <MainNavigation groups={authorizedGroups} onNavigate={() => setMobileMenuOpen(false)} />
             </aside>
             <TabList
               vertical={false}

@@ -106,7 +106,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
       },
       {
         id: 'connect-pillar',
-        label: '6. PoultryGuard Connect',
+        label: '6. FLOCKORA Connect',
         items: [
           { id: 'partners', label: 'Institutions', translationKey: 'partners', route: '/partners', requiredResource: 'partner_directory', requiredAction: 'view' },
           { id: 'coop-connect', label: 'Cooperatives', route: '/cooperative?tab=requests', requiredResource: 'farm_records', requiredAction: 'view' },
@@ -131,6 +131,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         items: [
           { id: 'admin-users', label: 'Users', route: '/admin?tab=users', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
           { id: 'admin-roles', label: 'Roles', route: '/admin?tab=permissions', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
+          { id: 'admin-data-perms', label: 'Data permissions', route: '/admin/data-permissions', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
           { id: 'sensors', label: 'Devices', route: '/sensors', requiredResource: 'poultry_houses', requiredAction: 'view' },
           { id: 'sync', label: 'Synchronization', translationKey: 'sync', route: '/sync', requiredResource: 'sync_queue', requiredAction: 'view' },
           { id: 'settings', label: 'Settings', translationKey: 'settings', route: '/settings', requiredResource: 'local_voice', requiredAction: 'view' },
