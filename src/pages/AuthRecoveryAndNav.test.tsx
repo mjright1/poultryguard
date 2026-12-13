@@ -140,4 +140,26 @@ describe('Sign In, Account Recovery & 8-Pillar Dropdown Navigation', () => {
     expect(screen.getByRole('button', { name: 'Acholi (Luo)' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Upload profile photo/i)).toBeInTheDocument();
   });
+
+  it('renders multi-image FLOCKORA ecosystem showcase in Chief Admin sidebar below Logout', () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/roles']}>
+        <AuthProvider>
+          <FarmProvider>
+            <AppShell>
+              <div>Chief Admin Content</div>
+            </AppShell>
+          </FarmProvider>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    const gallery = screen.getByLabelText('FLOCKORA System Ecosystem Showcase');
+    expect(gallery).toHaveClass('sidebar-eco-gallery--admin');
+    expect(screen.getByText('10 Modules')).toBeInTheDocument();
+    expect(gallery.querySelectorAll('img').length).toBe(10);
+    expect(screen.getAllByRole('button', { name: /LocalVoice AI/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('button', { name: /Herbal Network/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('button', { name: /FLOCKORA Connect/i }).length).toBeGreaterThanOrEqual(1);
+  });
 });

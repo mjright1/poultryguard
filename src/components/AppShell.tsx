@@ -190,10 +190,105 @@ function NavigationGroup({
   );
 }
 
+interface EcosystemSidebarTile {
+  id: string;
+  title: string;
+  subtitle: string;
+  image: string;
+  route: string;
+  tag: string;
+}
+
+const ECOSYSTEM_GALLERY_ITEMS: EcosystemSidebarTile[] = [
+  {
+    id: 'eco-vision',
+    title: 'Computer Vision',
+    subtitle: 'Flock & Egg AI Counting',
+    image: 'images/vision-detected.jpg',
+    route: '/portal/vision',
+    tag: 'ModelArts AI',
+  },
+  {
+    id: 'eco-voice',
+    title: 'LocalVoice AI',
+    subtitle: 'Multilingual Acoustics',
+    image: 'images/voice-phone.jpg',
+    route: '/localvoice',
+    tag: 'MindSpore',
+  },
+  {
+    id: 'eco-herbal',
+    title: 'Herbal Network',
+    subtitle: 'Ethnovet Repository',
+    image: 'images/herbal-mortar.jpg',
+    route: '/portal/herbal-network',
+    tag: 'Validated Herbs',
+  },
+  {
+    id: 'eco-connect',
+    title: 'FLOCKORA Connect',
+    subtitle: 'SACCOs & Consent',
+    image: 'images/card-connect.jpg',
+    route: '/partners',
+    tag: 'Agri-Credit',
+  },
+  {
+    id: 'eco-disease',
+    title: 'Disease Intel',
+    subtitle: 'Geo Early Warning',
+    image: 'images/hero-chickens.jpg',
+    route: '/disease-intelligence',
+    tag: 'Surveillance',
+  },
+  {
+    id: 'eco-security',
+    title: 'Cloud Security',
+    subtitle: '14-Role RBAC & Audit',
+    image: 'images/server-shield.jpg',
+    route: '/admin/security',
+    tag: 'IAM + WAF',
+  },
+  {
+    id: 'eco-cameras',
+    title: 'Coop Cameras',
+    subtitle: 'Edge Telemetry Feeds',
+    image: 'images/card-camera.jpg',
+    route: '/portal/vision',
+    tag: 'Atlas Edge',
+  },
+  {
+    id: 'eco-marketplace',
+    title: 'Marketplace',
+    subtitle: 'Buyers & Poultry Inputs',
+    image: 'images/sidebar-rooster.jpg',
+    route: '/marketplace',
+    tag: 'Value Chain',
+  },
+  {
+    id: 'eco-botanical',
+    title: 'Botanical Lab',
+    subtitle: 'Herb Identification',
+    image: 'images/card-herbs.jpg',
+    route: '/portal/herbal-network',
+    tag: 'OBS Research',
+  },
+  {
+    id: 'eco-field-voice',
+    title: 'Voice Co-Pilot',
+    subtitle: 'Offline Audio Alerts',
+    image: 'images/card-mic.jpg',
+    route: '/localvoice',
+    tag: 'Luganda / Runyoro',
+  },
+];
+
 function MainNavigation({ groups, onNavigate }: { groups: PortalNavGroup[]; onNavigate?: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { actor, signOut } = useAuth();
+  const isChiefAdminView =
+    actor?.activeRoleId === 'platform_super_admin' || location.pathname.startsWith('/admin');
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     groups.forEach((g, idx) => {
@@ -253,17 +348,87 @@ function MainNavigation({ groups, onNavigate }: { groups: PortalNavGroup[]; onNa
         </button>
       </div>
 
-      <div className="sidebar-promo-card">
-        <img
-          src={assetUrl('images/sidebar-rooster.jpg')}
-          alt="Healthy poultry flock"
-          className="sidebar-promo-img"
-        />
-        <div className="sidebar-promo-overlay">
-          <strong>Healthy Poultry.</strong>
-          <strong>Prosperous Farmers.</strong>
+      <section
+        className={isChiefAdminView ? 'sidebar-eco-gallery sidebar-eco-gallery--admin' : 'sidebar-eco-gallery'}
+        aria-label="FLOCKORA System Ecosystem Showcase"
+      >
+        <div className="sidebar-eco-header">
+          <span className="sidebar-eco-eyebrow">SYSTEM ECOSYSTEM</span>
+          <span className="sidebar-eco-count">
+            {isChiefAdminView ? `${ECOSYSTEM_GALLERY_ITEMS.length} Modules` : 'Connected'}
+          </span>
         </div>
-      </div>
+
+        {(() => {
+          const spotlight = ECOSYSTEM_GALLERY_ITEMS[spotlightIndex % ECOSYSTEM_GALLERY_ITEMS.length]!;
+          const gridItems = isChiefAdminView
+            ? ECOSYSTEM_GALLERY_ITEMS.filter((item) => item.id !== spotlight.id)
+            : ECOSYSTEM_GALLERY_ITEMS.slice(0, 4);
+          return (
+            <>
+              <button
+                type="button"
+                className="sidebar-eco-spotlight"
+                onClick={() => {
+                  navigate(spotlight.route);
+                  onNavigate?.();
+                }}
+              >
+                <img
+                  src={assetUrl(spotlight.image)}
+                  alt={`${spotlight.title} — ${spotlight.subtitle}`}
+                  className="sidebar-eco-spotlight-img"
+                />
+                <div className="sidebar-eco-spotlight-scrim">
+                  <span className="sidebar-eco-pill">{spotlight.tag}</span>
+                  <strong>{spotlight.title}</strong>
+                  <span>{spotlight.subtitle}</span>
+                </div>
+              </button>
+
+              {isChiefAdminView ? (
+                <div className="sidebar-eco-dots" role="tablist" aria-label="Spotlight module selector">
+                  {ECOSYSTEM_GALLERY_ITEMS.map((item, idx) => (
+                    <button
+                      key={`dot-${item.id}`}
+                      type="button"
+                      className={idx === spotlightIndex % ECOSYSTEM_GALLERY_ITEMS.length ? 'sidebar-eco-dot sidebar-eco-dot--active' : 'sidebar-eco-dot'}
+                      aria-label={`Spotlight ${item.title}`}
+                      onClick={() => setSpotlightIndex(idx)}
+                    />
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="sidebar-eco-mosaic">
+                {gridItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="sidebar-eco-tile"
+                    title={`${item.title}: ${item.subtitle}`}
+                    onClick={() => {
+                      navigate(item.route);
+                      onNavigate?.();
+                    }}
+                  >
+                    <img
+                      src={assetUrl(item.image)}
+                      alt={item.title}
+                      className="sidebar-eco-tile-img"
+                      loading="lazy"
+                    />
+                    <div className="sidebar-eco-tile-scrim">
+                      <span className="sidebar-eco-tile-tag">{item.tag}</span>
+                      <strong>{item.title}</strong>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </>
+          );
+        })()}
+      </section>
     </nav>
   );
 }

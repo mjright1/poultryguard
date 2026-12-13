@@ -414,6 +414,18 @@ select:focus-visible,
   color: #ffffff;
 }
 
+@media (min-width: 801px) {
+  .app-sidebar {
+    position: sticky;
+    top: 68px;
+    align-self: flex-start;
+    height: calc(100vh - 68px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+  }
+}
+
 .sidebar-nav {
   display: flex;
   flex: 1;
@@ -561,6 +573,203 @@ select:focus-visible,
   color: #ffffff;
   font-size: 14.5px;
   line-height: 1.2;
+}
+
+.sidebar-eco-gallery {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.sidebar-eco-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-inline: 2px;
+}
+
+.sidebar-eco-eyebrow {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.sidebar-eco-count {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  color: #d9f99d;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.sidebar-eco-spotlight {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 112px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #062b12;
+  cursor: pointer;
+  text-align: start;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+
+.sidebar-eco-spotlight:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.48);
+}
+
+.sidebar-eco-spotlight-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.86) contrast(1.04);
+}
+
+.sidebar-eco-spotlight-scrim {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 10px;
+  background: linear-gradient(180deg, rgba(6, 43, 18, 0.05) 18%, rgba(5, 28, 12, 0.9) 100%);
+  color: #ffffff;
+}
+
+.sidebar-eco-pill {
+  align-self: flex-start;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(16, 124, 65, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ecfdf5;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.sidebar-eco-spotlight-scrim strong {
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.15;
+}
+
+.sidebar-eco-spotlight-scrim span:last-child {
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+
+.sidebar-eco-dots {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding-block: 1px;
+}
+
+.sidebar-eco-dot {
+  width: 12px;
+  height: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.26);
+  cursor: pointer;
+  transition: width 150ms ease, background 150ms ease;
+}
+
+.sidebar-eco-dot--active {
+  width: 22px;
+  background: #a7f3d0;
+}
+
+.sidebar-eco-mosaic {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sidebar-eco-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 76px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #073317;
+  cursor: pointer;
+  text-align: start;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.22);
+  transition: transform 140ms ease, border-color 140ms ease;
+}
+
+.sidebar-eco-tile:hover {
+  transform: translateY(-1px);
+  border-color: rgba(167, 243, 208, 0.6);
+}
+
+.sidebar-eco-gallery--admin .sidebar-eco-tile:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  height: 82px;
+}
+
+.sidebar-eco-tile-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.86) contrast(1.03);
+}
+
+.sidebar-eco-tile-scrim {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 1px;
+  padding: 6px 7px;
+  background: linear-gradient(180deg, rgba(6, 43, 18, 0.06) 14%, rgba(4, 24, 10, 0.92) 100%);
+  color: #ffffff;
+}
+
+.sidebar-eco-tile-tag {
+  color: #a7f3d0;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-eco-tile-scrim strong {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .app-main {
