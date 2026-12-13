@@ -111,6 +111,7 @@ export type FarmAction =
   | { type: 'update-house-monitoring'; houseId: string; temperature: number; humidity: number; waterLevelPercent: number; audit: AuditEvent }
   | { type: 'assign-farm-staff'; staff: LocalUser; audit: AuditEvent }
   | { type: 'complete-flock-cycle'; flockId: string; history: FlockCycleHistory; audit: AuditEvent }
+  | { type: 'hydrate-cloud-state'; snapshot: Partial<FarmState> }
   | { type: 'reset'; state: FarmState };
 
 export function farmReducer(state: FarmState, action: FarmAction): FarmState {
@@ -801,6 +802,15 @@ export function farmReducer(state: FarmState, action: FarmAction): FarmState {
           flockHistory: [action.history, ...existingHistory],
         },
         audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'hydrate-cloud-state': {
+      const incoming = action.snapshot;
+      return {
+        ...state,
+        ...incoming,
+        settings: state.settings,
+        syncQueue: state.syncQueue,
       };
     }
     case 'reset':

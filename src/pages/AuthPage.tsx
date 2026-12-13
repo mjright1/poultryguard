@@ -56,6 +56,8 @@ export function AuthPage() {
   const {
     actor,
     users,
+    cloudSyncStatus,
+    refreshCloudDirectory,
     signInAsDemoUser,
     signInWithCredentials,
     requestAccountRecovery,
@@ -125,8 +127,12 @@ export function AuthPage() {
     const res = await signInWithCredentials(loginEmail, loginPassword);
     setFeedback(res);
     if (res.ok) {
-      const target = users.find((u) => u.email.toLowerCase() === loginEmail.trim().toLowerCase());
-      if (target) navigate(getPortalForRole(target.activeRoleId).homeRoute);
+      if (res.homeRoute) {
+        navigate(res.homeRoute);
+      } else {
+        const target = users.find((u) => u.email.toLowerCase() === loginEmail.trim().toLowerCase());
+        if (target) navigate(getPortalForRole(target.activeRoleId).homeRoute);
+      }
     }
   };
 
@@ -239,6 +245,30 @@ export function AuthPage() {
         ) : (
           <FormError>{feedback.message}</FormError>
         )
+      ) : null}
+
+      {cloudSyncStatus.checked ? (
+        <MessageBar
+          intent={cloudSyncStatus.persistent ? 'success' : cloudSyncStatus.reachable ? 'warning' : 'info'}
+        >
+          <MessageBarBody>
+            <MessageBarTitle>
+              {cloudSyncStatus.persistent
+                ? `Cross-Device Cloud Directory Active (${cloudSyncStatus.storageMode})`
+                : cloudSyncStatus.reachable
+                  ? 'Cloud API Connected (Ephemeral Memory Fallback)'
+                  : 'Offline / Local Device Mode'}
+            </MessageBarTitle>
+            {cloudSyncStatus.persistent
+              ? ' Accounts, approvals, password resets, and profiles sync automatically across laptops, phones, and tablets.'
+              : cloudSyncStatus.reachable
+                ? ' Attach Upstash Redis or PostgreSQL storage in Vercel to make accounts persist permanently across devices and cold starts.'
+                : ' Reconnect to the deployed FLOCKORA Cloud URL to sync registrations and sign in across different gadgets.'}
+          </MessageBarBody>
+          <Button size="small" appearance="subtle" onClick={() => void refreshCloudDirectory()}>
+            Sync Directory
+          </Button>
+        </MessageBar>
       ) : null}
 
       {actor && actor.approvedRoleIds.length > 1 ? (

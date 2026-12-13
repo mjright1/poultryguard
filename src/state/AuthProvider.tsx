@@ -24,6 +24,24 @@ import type {
   RoleId,
 } from '../rbac/types';
 import { computeSha256Hex } from '../cloud/huaweiAdapters';
+import { getPortalForRole } from '../rbac/portals';
+import {
+  cloudAdminApprove,
+  cloudAdminRoles,
+  cloudAdminScope,
+  cloudAdminStatus,
+  cloudDemoSession,
+  cloudLogin,
+  cloudRecoverComplete,
+  cloudRecoverRequest,
+  cloudRegister,
+  cloudSwitchRole,
+  cloudUpdateProfilePhoto,
+  fetchCloudDirectory,
+  getStoredCloudToken,
+  setStoredCloudToken,
+  type CloudStorageStatus,
+} from '../api/cloudAuthClient';
 import { makeRecordId } from '../utils/records';
 
 export interface DirectoryUser {
@@ -392,6 +410,7 @@ export interface ActionOutcome {
   ok: boolean;
   message: string;
   demoCode?: string;
+  homeRoute?: string;
 }
 
 interface AuthContextValue {
@@ -400,6 +419,8 @@ interface AuthContextValue {
   securityAudit: SecurityAuditEvent[];
   permissionOverrides: PermissionOverrideMap;
   customRoles: CustomRoleRecord[];
+  cloudSyncStatus: CloudStorageStatus;
+  refreshCloudDirectory: (tokenOverride?: string | null) => Promise<void>;
   can: (action: PermissionAction, resource: ResourceDomain, context?: AuthorizationContext) => AuthorizationResult;
   getEffectiveRoleActions: (roleId: RoleId, resource: ResourceDomain) => PermissionAction[];
   signInAsDemoUser: (userId: string) => ActionOutcome;
@@ -431,6 +452,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const [rbacState, setRbacState] = useState<StoredRbacState>(loadRbacState);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudStorageStatus>({
+    checked: false,
+    reachable: false,
+    persistent: false,
+    storageMode: 'offline-local',
+  });
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(rbacState));
@@ -442,6 +469,83 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
 
   const actor = useMemo(() => toActorSession(currentUser), [currentUser]);
+
+  const refreshCloudDirectory = useCallback(async (tokenOverride?: string | null) => {
+    const token = tokenOverride !== undefined ? tokenOverride : getStoredCloudToken();
+    const res = await fetchCloudDirectory(token);
+    if (!res.reachable || !res.data?.ok) {
+      setCloudSyncStatus({
+        checked: true,
+        reachable: false,
+        persistent: false,
+        storageMode: 'offline-local',
+      });
+      return;
+    }
+
+    setCloudSyncStatus({
+      checked: true,
+      reachable: true,
+      persistent: Boolean(res.data.persistent),
+      storageMode: res.data.storageMode ?? 'ephemeral-memory',
+      userCount: res.data.users?.length,
+    });
+
+    const cloudUsers = res.data.users ?? [];
+    const currentCloudUser = res.data.currentUser;
+    const cloudAudit = res.data.securityAudit;
+    const cloudOverrides = res.data.permissionOverrides;
+    const cloudCustomRoles = res.data.customRoles;
+
+    if (cloudUsers.length > 0 || currentCloudUser) {
+      setRbacState((prev) => {
+        const mergedByEmail = new Map<string, DirectoryUser>();
+        for (const u of prev.users) {
+          mergedByEmail.set(u.email.toLowerCase(), u);
+        }
+        for (const cu of cloudUsers) {
+          const existing = mergedByEmail.get(cu.email.toLowerCase());
+          mergedByEmail.set(cu.email.toLowerCase(), {
+            ...existing,
+            ...cu,
+            email: cu.email.includes('***') && existing ? existing.email : cu.email,
+            passwordHash: existing?.passwordHash,
+            recoveryCodeHash: existing?.recoveryCodeHash,
+            recoveryExpiresAt: existing?.recoveryExpiresAt,
+          });
+        }
+        if (currentCloudUser) {
+          const existing = mergedByEmail.get(currentCloudUser.email.toLowerCase());
+          mergedByEmail.set(currentCloudUser.email.toLowerCase(), {
+            ...existing,
+            ...currentCloudUser,
+            passwordHash: existing?.passwordHash,
+          });
+        }
+        return {
+          ...prev,
+          users: Array.from(mergedByEmail.values()),
+          securityAudit: Array.isArray(cloudAudit) && cloudAudit.length > 0 ? cloudAudit : prev.securityAudit,
+          permissionOverrides: cloudOverrides && Object.keys(cloudOverrides).length > 0
+            ? cloudOverrides
+            : prev.permissionOverrides,
+          customRoles: Array.isArray(cloudCustomRoles) && cloudCustomRoles.length > 0
+            ? cloudCustomRoles
+            : prev.customRoles,
+        };
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshCloudDirectory();
+  }, [refreshCloudDirectory]);
+
+  useEffect(() => {
+    if (actor?.activeRoleId === 'platform_super_admin') {
+      void refreshCloudDirectory();
+    }
+  }, [actor?.activeRoleId, refreshCloudDirectory]);
 
   const appendAudit = useCallback(
     (
@@ -546,9 +650,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
           `Signed in as ${target.fullName} (${ROLE_DEFINITIONS[target.activeRoleId].name}).`,
         ),
       }));
-      return { ok: true, message: `Signed in as ${target.fullName}.` };
+      void cloudDemoSession(target.userId).then((res) => {
+        if (res.reachable && res.data?.ok && res.data.token) {
+          setStoredCloudToken(res.data.token);
+          void refreshCloudDirectory(res.data.token);
+        }
+      });
+      return {
+        ok: true,
+        message: `Signed in as ${target.fullName}.`,
+        homeRoute: getPortalForRole(target.activeRoleId).homeRoute,
+      };
     },
-    [rbacState.users, appendAudit],
+    [rbacState.users, appendAudit, refreshCloudDirectory],
   );
 
   const signInWithCredentials = useCallback(
@@ -557,6 +671,54 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (!normalized || !password) {
         return { ok: false, message: 'Enter both email address and password.' };
       }
+
+      const cloudRes = await cloudLogin(normalized, password);
+      if (cloudRes.reachable) {
+        if (!cloudRes.data?.ok || !cloudRes.data.user) {
+          return { ok: false, message: cloudRes.data?.message || 'Sign in failed.' };
+        }
+        const serverUser = cloudRes.data.user;
+        setStoredCloudToken(cloudRes.data.token ?? null);
+        setCloudSyncStatus((prev) => ({
+          ...prev,
+          checked: true,
+          reachable: true,
+          persistent: Boolean(cloudRes.data?.persistent ?? prev.persistent),
+          storageMode: cloudRes.data?.storageMode ?? prev.storageMode,
+        }));
+        setRbacState((prev) => {
+          const exists = prev.users.some(
+            (u) => u.userId === serverUser.userId || u.email.toLowerCase() === serverUser.email.toLowerCase(),
+          );
+          const nextUsers = exists
+            ? prev.users.map((u) =>
+                u.userId === serverUser.userId || u.email.toLowerCase() === serverUser.email.toLowerCase()
+                  ? { ...u, ...serverUser }
+                  : u,
+              )
+            : [serverUser, ...prev.users];
+          return {
+            ...prev,
+            currentUserId: serverUser.userId,
+            users: nextUsers,
+            securityAudit: appendAudit(
+              prev.securityAudit,
+              toActorSession(serverUser),
+              'User signed in (cloud)',
+              'auth',
+              'allow',
+              `Authenticated ${serverUser.email} (${ROLE_DEFINITIONS[serverUser.activeRoleId].name}).`,
+            ),
+          };
+        });
+        void refreshCloudDirectory(cloudRes.data.token ?? null);
+        return {
+          ok: true,
+          message: cloudRes.data.message || `Welcome back, ${serverUser.fullName}.`,
+          homeRoute: getPortalForRole(serverUser.activeRoleId).homeRoute,
+        };
+      }
+
       const target = rbacState.users.find((u) => u.email.toLowerCase() === normalized);
       if (!target) {
         return { ok: false, message: 'No account found for that email address.' };
@@ -607,9 +769,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
           `Authenticated ${target.email} (${ROLE_DEFINITIONS[target.activeRoleId].name}).`,
         ),
       }));
-      return { ok: true, message: `Welcome back, ${target.fullName}.` };
+      return {
+        ok: true,
+        message: `Welcome back, ${target.fullName}.`,
+        homeRoute: getPortalForRole(target.activeRoleId).homeRoute,
+      };
     },
-    [rbacState.users, appendAudit],
+    [rbacState.users, appendAudit, refreshCloudDirectory],
   );
 
   const requestAccountRecovery = useCallback(
@@ -617,6 +783,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
       const normalized = email.trim().toLowerCase();
       if (!normalized || !normalized.includes('@')) {
         return { ok: false, message: 'Enter a valid email address.' };
+      }
+      const cloudRes = await cloudRecoverRequest(normalized);
+      if (cloudRes.reachable) {
+        if (!cloudRes.data?.ok) {
+          return { ok: false, message: cloudRes.data?.message || 'Unable to start account recovery.' };
+        }
+        return {
+          ok: true,
+          demoCode: cloudRes.data.demoCode,
+          message: cloudRes.data.message || 'Recovery code generated.',
+        };
       }
       const target = rbacState.users.find((u) => u.email.toLowerCase() === normalized);
       if (!target) {
@@ -659,6 +836,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (!normalized || !code.trim() || newPassword.length < 8) {
         return { ok: false, message: 'Provide email, 6-digit recovery code, and a new password (8+ characters).' };
       }
+      const cloudRes = await cloudRecoverComplete(normalized, code.trim(), newPassword);
+      if (cloudRes.reachable) {
+        if (!cloudRes.data?.ok) {
+          return { ok: false, message: cloudRes.data?.message || 'Password recovery failed.' };
+        }
+        return {
+          ok: true,
+          message: cloudRes.data.message || 'Password updated. You can now sign in with your new password.',
+        };
+      }
       const target = rbacState.users.find((u) => u.email.toLowerCase() === normalized);
       if (!target || !target.recoveryCodeHash || !target.recoveryExpiresAt) {
         return { ok: false, message: 'No active recovery request found for this email.' };
@@ -698,6 +885,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
 
   const signOut = useCallback(() => {
+    setStoredCloudToken(null);
     setRbacState((prev) => ({
       ...prev,
       currentUserId: null,
@@ -734,6 +922,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
           `Switched role context to ${ROLE_DEFINITIONS[roleId].name}.`,
         ),
       }));
+      const token = getStoredCloudToken();
+      if (token) {
+        void cloudSwitchRole(roleId, token).then((res) => {
+          if (res.reachable && res.data?.ok && res.data.token) {
+            setStoredCloudToken(res.data.token);
+          }
+        });
+      }
       return { ok: true, message: `Active role changed to ${ROLE_DEFINITIONS[roleId].name}.` };
     },
     [actor, appendAudit],
@@ -763,6 +959,40 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }));
         return { ok: false, message: 'Platform Super Administrator cannot be requested during self-registration.' };
       }
+
+      const cloudRes = await cloudRegister(input);
+      if (cloudRes.reachable) {
+        if (!cloudRes.data?.ok || !cloudRes.data.user) {
+          return { ok: false, message: cloudRes.data?.message || 'Registration failed.' };
+        }
+        const registeredUser = cloudRes.data.user;
+        setCloudSyncStatus((prev) => ({
+          ...prev,
+          checked: true,
+          reachable: true,
+          persistent: Boolean(cloudRes.data?.persistent ?? prev.persistent),
+          storageMode: cloudRes.data?.storageMode ?? prev.storageMode,
+        }));
+        setRbacState((prev) => ({
+          ...prev,
+          users: [registeredUser, ...prev.users.filter((u) => u.email.toLowerCase() !== registeredUser.email.toLowerCase())],
+          securityAudit: appendAudit(
+            prev.securityAudit,
+            actor,
+            'Cloud registration submitted (pending approval)',
+            'rbac_users_roles',
+            'info',
+            `${fullName} (${email}) requested role ${ROLE_DEFINITIONS[input.requestedRoleId].name}.`,
+          ),
+        }));
+        return {
+          ok: true,
+          message:
+            cloudRes.data.message ||
+            'Registration saved to FLOCKORA Cloud. An Administrator must approve your role before portal access is enabled across devices.',
+        };
+      }
+
       if (rbacState.users.some((u) => u.email.toLowerCase() === email)) {
         return { ok: false, message: 'An account with this email already exists.' };
       }
@@ -841,9 +1071,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
           `Approved ${targetUserId} with role ${ROLE_DEFINITIONS[roleId].name}.`,
         ),
       }));
+      const token = getStoredCloudToken();
+      if (token) {
+        void cloudAdminApprove(targetUserId, roleId, token).then((res) => {
+          if (res.reachable && res.data?.ok) {
+            void refreshCloudDirectory(token);
+          }
+        });
+      }
       return { ok: true, message: `Approved account with ${ROLE_DEFINITIONS[roleId].name}.` };
     },
-    [actor, appendAudit],
+    [actor, appendAudit, refreshCloudDirectory],
   );
 
   const updateUserStatus = useCallback(
@@ -866,6 +1104,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
           `Updated user ${targetUserId} status to ${status}.`,
         ),
       }));
+      const token = getStoredCloudToken();
+      if (token) {
+        void cloudAdminStatus(targetUserId, status, token);
+      }
       return { ok: true, message: `Account status updated to ${status}.` };
     },
     [actor, appendAudit],
@@ -899,6 +1141,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
           `Assigned roles [${roleIds.join(', ')}] to ${targetUserId}.`,
         ),
       }));
+      const token = getStoredCloudToken();
+      if (token) {
+        void cloudAdminRoles(targetUserId, roleIds, token);
+      }
       return { ok: true, message: 'Role assignments updated.' };
     },
     [actor, appendAudit],
@@ -937,6 +1183,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
           `Scoped ${targetUserId} -> org: ${organizationName || 'none'}, owned: [${ownedFarmIds.join(', ')}], assigned: [${assignedFarmIds.join(', ')}].`,
         ),
       }));
+      const token = getStoredCloudToken();
+      if (token) {
+        void cloudAdminScope(
+          { targetUserId, organizationId, organizationName, ownedFarmIds, assignedFarmIds },
+          token,
+        );
+      }
       return { ok: true, message: 'Farm and organization access boundaries updated.' };
     },
     [actor, appendAudit],
@@ -1035,12 +1288,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
           `${actor.fullName} updated account avatar.`,
         ),
       }));
+      const token = getStoredCloudToken();
+      if (token) {
+        void cloudUpdateProfilePhoto(avatarDataUrl, token);
+      }
       return { ok: true, message: avatarDataUrl ? 'Profile photo saved.' : 'Profile photo removed.' };
     },
     [actor, appendAudit],
   );
 
   const resetRbacDemo = useCallback(() => {
+    setStoredCloudToken(null);
     window.localStorage.removeItem(STORAGE_KEY);
     setRbacState(createSeedRbacState());
   }, []);
@@ -1052,6 +1310,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       securityAudit: rbacState.securityAudit,
       permissionOverrides: rbacState.permissionOverrides ?? {},
       customRoles: rbacState.customRoles ?? [],
+      cloudSyncStatus,
+      refreshCloudDirectory,
       can,
       getEffectiveRoleActions,
       signInAsDemoUser,
@@ -1078,6 +1338,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       rbacState.securityAudit,
       rbacState.permissionOverrides,
       rbacState.customRoles,
+      cloudSyncStatus,
+      refreshCloudDirectory,
       can,
       getEffectiveRoleActions,
       signInAsDemoUser,
