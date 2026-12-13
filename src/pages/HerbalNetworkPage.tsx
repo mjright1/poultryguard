@@ -21,17 +21,22 @@ import {
 import {
   AddRegular,
   BookOpenRegular,
+  CameraRegular,
   CheckmarkRegular,
   ClipboardTaskRegular,
+  HeartPulseRegular,
   HistoryRegular,
   LeafTwoRegular,
+  LocalLanguageRegular,
+  MicRegular,
   PeopleCommunityRegular,
   ShieldCheckmarkRegular,
   ShoppingBagRegular,
+  Speaker2Regular,
   WarningRegular,
 } from '@fluentui/react-icons';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useInRouterContext, useNavigate, useSearchParams } from 'react-router-dom';
 import type {
   HerbalKnowledgeRecord,
   HerbalProduct,
@@ -41,16 +46,51 @@ import type {
   HerbalReviewStatus,
   Language,
 } from '../api/types';
+import {
+  inspectUploadedBirdPhoto,
+  recommendHerbsForCondition,
+  type BirdImageInspection,
+  type HerbalAssistantResponse,
+} from '../herbal/herbalAssistant';
 import { HERBAL_REVIEW_STATUS_META, SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
-import { resolveLocalizedText } from '../i18n/translations';
+import {
+  ALL_ACTIVE_LANGUAGES,
+  LANGUAGE_METADATA,
+  getLanguagesForCountry,
+  isSupportedLanguage,
+  resolveLocalizedText,
+} from '../i18n/translations';
 import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
 import { resolveActiveFarmContext } from '../utils/farmContext';
+import { resizeProfilePhoto } from '../utils/imageUpload';
 import { currentTimeLabel, makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
-import { FormError, HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
+import { FormError, HeroPanel, PageTitle, SectionHeading, ValueChainStrip } from '../components/PagePrimitives';
 
-type HerbalTab = 'dashboard' | 'repository' | 'submit' | 'research' | 'products' | 'questions' | 'review' | 'history';
+type HerbalTab =
+  | 'dashboard'
+  | 'assistant'
+  | 'repository'
+  | 'identify'
+  | 'submit'
+  | 'research'
+  | 'products'
+  | 'questions'
+  | 'review'
+  | 'history';
+
+type HerbalPillar = 'knowledge' | 'portal' | 'marketplace';
+
+interface BrowserSpeechRecognition {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+}
 
 const ALL_STATUSES: HerbalReviewStatus[] = [
   'submitted',
@@ -71,10 +111,18 @@ const PRODUCT_CATEGORY_LABELS: Record<HerbalProductCategory, string> = {
   approved_veterinary_herbal: 'Approved veterinary herbal product',
 };
 
+function assetUrl(path: string): string {
+  const base = import.meta.env.BASE_URL || '/';
+  return `${base.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
+}
+
 export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farmer' }) {
   const { state, dispatch } = useFarm();
   const farmCtx = resolveActiveFarmContext(state);
   const { actor, can } = useAuth();
+  const inRouter = useInRouterContext();
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const navigate = inRouter ? useNavigate() : null;
   const [searchParams, setSearchParams] = useSearchParams();
   const language: Language = state.settings.language;
 
@@ -88,7 +136,17 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
   const canApproveProduct = can('approve', 'marketplace').allowed;
 
   const resolveSection = (raw: string | null): HerbalTab => {
-    if (raw === 'repository' || raw === 'submit' || raw === 'research' || raw === 'products' || raw === 'questions' || raw === 'review' || raw === 'history') {
+    if (
+      raw === 'assistant'
+      || raw === 'repository'
+      || raw === 'identify'
+      || raw === 'submit'
+      || raw === 'research'
+      || raw === 'products'
+      || raw === 'questions'
+      || raw === 'review'
+      || raw === 'history'
+    ) {
       return raw;
     }
     return mode === 'farmer' ? 'repository' : 'dashboard';
@@ -105,8 +163,33 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
     setSearchParams({ section: tab });
   };
 
+  const activePillar: HerbalPillar =
+    activeTab === 'products'
+      ? 'marketplace'
+      : activeTab === 'repository' || activeTab === 'assistant' || activeTab === 'identify' || activeTab === 'research'
+        ? 'knowledge'
+        : 'portal';
+
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+
+  // Multilingual Voice + Image Herbal AI Assistant state (#11)
+  const [assistantQuery, setAssistantQuery] = useState('');
+  const [assistantListening, setAssistantListening] = useState(false);
+  const [assistantBirdPreview, setAssistantBirdPreview] = useState<string | null>(null);
+  const [assistantBirdInspection, setAssistantBirdInspection] = useState<BirdImageInspection | null>(null);
+  const [assistantBusy, setAssistantBusy] = useState(false);
+  const [assistantResponse, setAssistantResponse] = useState<HerbalAssistantResponse | null>(null);
+
+  // Herb Identification upload form state (#3)
+  const [idPlantPhoto, setIdPlantPhoto] = useState<string | null>(null);
+  const [idCommonGuess, setIdCommonGuess] = useState('');
+  const [idLocalName, setIdLocalName] = useState('');
+  const [idMorphology, setIdMorphology] = useState('');
+
+  // Marketplace traceability & buyer inquiry state (#5, #9)
+  const [traceProduct, setTraceProduct] = useState<HerbalProduct | null>(null);
+  const [inquiryCountMap, setInquiryCountMap] = useState<Record<string, number>>({});
 
   // Herbal team profile registration form
   const existingProfile = herbal.profiles.find((p) => p.userId === actor?.userId);
@@ -161,54 +244,190 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
   const [prodPrice, setProdPrice] = useState('15000');
 
   const visibleRecords = useMemo(() => {
-    if (canReviewHerb || canViewResearch) return herbal.records;
-    if (canSubmitHerb) {
-      return herbal.records.filter(
-        (r) => r.reviewStatus === 'approved_for_educational_publication' || r.contributorUserId === actor?.userId || r.assignedToUserId === actor?.userId,
-      );
-    }
-    // Farmers and other consumers only see approved educational records
+    if (canSubmitHerb || canReviewHerb) return herbal.records;
     return herbal.records.filter((r) => r.reviewStatus === 'approved_for_educational_publication');
-  }, [herbal.records, canReviewHerb, canViewResearch, canSubmitHerb, actor?.userId]);
-
-  const myRecords = useMemo(
-    () => herbal.records.filter((r) => r.contributorUserId === actor?.userId || r.assignedToUserId === actor?.userId),
-    [herbal.records, actor?.userId],
-  );
+  }, [herbal.records, canSubmitHerb, canReviewHerb]);
 
   const visibleProducts = useMemo(() => {
-    if (canApproveProduct || canSubmitHerb) return herbal.products;
+    if (canCreateProduct || canApproveProduct || canSubmitHerb) return herbal.products;
     return herbal.products.filter((p) => p.approvedForListing);
-  }, [herbal.products, canApproveProduct, canSubmitHerb]);
+  }, [herbal.products, canCreateProduct, canApproveProduct, canSubmitHerb]);
+
+  const myRecords = useMemo(() => {
+    if (!actor) return [];
+    return herbal.records.filter(
+      (r) => r.contributorUserId === actor.userId || r.assignedToUserId === actor.userId,
+    );
+  }, [herbal.records, actor]);
+
+  const langMeta = LANGUAGE_METADATA[language];
+  const speechRecognitionCtor =
+    typeof window !== 'undefined'
+      ? ((window as unknown as { SpeechRecognition?: new () => BrowserSpeechRecognition; webkitSpeechRecognition?: new () => BrowserSpeechRecognition }).SpeechRecognition
+        ?? (window as unknown as { webkitSpeechRecognition?: new () => BrowserSpeechRecognition }).webkitSpeechRecognition)
+      : undefined;
+
+  const speakTextInLanguage = (text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !langMeta.speechLocale) {
+      setError(`Voice playback is unavailable on this browser for ${langMeta.label}. Read the localized guidance card below.`);
+      return;
+    }
+    setError('');
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = langMeta.speechLocale;
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const handleAssistantVoiceInput = () => {
+    if (!speechRecognitionCtor || !langMeta.speechLocale) {
+      setError(`Browser speech recognition is unavailable for ${langMeta.label} on this device. Type the bird's condition below.`);
+      return;
+    }
+    setError('');
+    const rec = new speechRecognitionCtor();
+    rec.lang = langMeta.speechLocale;
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    setAssistantListening(true);
+    rec.onresult = (evt) => {
+      const spoken = evt.results[0]?.[0]?.transcript ?? '';
+      if (spoken) {
+        setAssistantQuery((prev) => (prev ? `${prev} ${spoken}` : spoken));
+      }
+    };
+    rec.onerror = () => {
+      setAssistantListening(false);
+      setError('Could not capture voice audio. Check microphone permission or type your question.');
+    };
+    rec.onend = () => setAssistantListening(false);
+    rec.start();
+  };
+
+  const handleBirdPhotoSelected = async (file: File | null) => {
+    if (!file) return;
+    setError('');
+    try {
+      const dataUrl = await resizeProfilePhoto(file);
+      setAssistantBirdPreview(dataUrl);
+      setAssistantBusy(true);
+      const inspection = await inspectUploadedBirdPhoto(file);
+      setAssistantBirdInspection(inspection);
+      setAssistantBusy(false);
+    } catch (err) {
+      setAssistantBusy(false);
+      setError(err instanceof Error ? err.message : 'Unable to read uploaded bird image.');
+    }
+  };
+
+  const handleRunHerbalAssistant = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!assistantQuery.trim() && !assistantBirdInspection) {
+      setError('Describe the bird’s condition (text or voice) or upload a bird image first.');
+      return;
+    }
+    setError('');
+    const res = recommendHerbsForCondition({
+      query: assistantQuery,
+      language,
+      records: herbal.records,
+      imageInspection: assistantBirdInspection,
+    });
+    setAssistantResponse(res);
+    setFeedback(`Generated ${res.matches.length} approved herbal reference(s) in ${res.languageLabel}.`);
+  };
+
+  const handleIdentifyPhotoUpload = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const dataUrl = await resizeProfilePhoto(file);
+      setIdPlantPhoto(dataUrl);
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid plant image file.');
+    }
+  };
+
+  const submitHerbIdentification = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!idCommonGuess.trim() || !idMorphology.trim()) {
+      setError('Enter the candidate plant name and observed leaf/stem traits for botanical assessment.');
+      return;
+    }
+    if (canSubmitHerb) {
+      const record: HerbalKnowledgeRecord = {
+        id: makeRecordId('herb-id'),
+        commonName: idCommonGuess.trim(),
+        scientificName: 'Botanical species verification pending',
+        localNames: { en: idCommonGuess.trim(), [language]: idLocalName.trim() || idCommonGuess.trim() },
+        plantDescription: `${idMorphology.trim()}${idPlantPhoto ? ' [Specimen photo attached for botanical review]' : ''}`,
+        plantPartsUsed: ['Specimen sample'],
+        traditionalReportedUses: { en: 'Field plant specimen submitted for identification assessment only.' },
+        availableResearch: { en: 'Awaiting scientific identification and literature validation.' },
+        evidenceLimitations: { en: 'Plant identification must not be treated as proof of treatment effectiveness.' },
+        safetyInformation: { en: 'Do not feed or dose birds prior to formal identification and safety approval.' },
+        veterinaryGuidance: { en: 'Consult a qualified veterinarian before introducing unfamiliar botanicals.' },
+        references: ['Field Botanical Identification Upload'],
+        contributorUserId: actor?.userId ?? 'guest',
+        contributorName: actor?.fullName ?? 'Herbal Contributor',
+        assignedToUserId: actor?.userId,
+        reviewStatus: 'identification_assessed',
+        keywords: [idCommonGuess.toLowerCase(), idLocalName.toLowerCase()].filter(Boolean),
+        updatedAt: new Date().toISOString().slice(0, 10),
+      };
+      dispatch({
+        type: 'add-herbal-record',
+        record,
+        audit: makeAudit('Herb specimen submitted for ID', `${record.commonName} (${record.id})`),
+      });
+      setFeedback(`Submitted "${record.commonName}" for botanical identification assessment.`);
+    } else {
+      dispatch({
+        type: 'ask-herbal-question',
+        question: {
+          id: makeRecordId('hq-id'),
+          farmerName: `${actor?.fullName ?? state.settings.profileName} (${farmCtx.activeFarmName})`,
+          question: `[Plant ID Request] Candidate: ${idCommonGuess.trim()} | Local name: ${idLocalName.trim() || '—'} | Traits: ${idMorphology.trim()}${idPlantPhoto ? ' (Photo attached)' : ''}`,
+          askedAt: `Today · ${currentTimeLabel()}`,
+        },
+        audit: makeAudit('Farmer plant identification request', idCommonGuess.trim()),
+      });
+      setFeedback(`Plant identification request for "${idCommonGuess.trim()}" sent to authorized Herbal Team experts.`);
+    }
+    setIdCommonGuess('');
+    setIdLocalName('');
+    setIdMorphology('');
+    setIdPlantPhoto(null);
+  };
 
   const saveProfile = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!collective.trim() || !region.trim() || !specialty.trim() || !charterAccepted) {
-      setError('Complete collective, region, specialty, and accept the Traditional Knowledge Charter.');
+    if (!actor || !collective.trim() || !region.trim() || !specialty.trim() || !charterAccepted) {
+      setError('Complete all herbal team profile fields and accept the evidence & benefit-sharing charter.');
       return;
     }
     dispatch({
       type: 'upsert-herbal-profile',
       profile: {
         id: existingProfile?.id ?? makeRecordId('herb-prof'),
-        userId: actor?.userId ?? 'unknown',
-        name: actor?.fullName ?? state.settings.profileName,
+        userId: actor.userId,
+        name: actor.fullName,
         collective: collective.trim(),
         region: region.trim(),
         specialty: specialty.trim(),
         charterAccepted,
         registeredAt: existingProfile?.registeredAt ?? new Date().toISOString().slice(0, 10),
       },
-      audit: makeAudit('Herbal team profile updated', `${actor?.fullName ?? 'Member'} · ${collective.trim()}`),
+      audit: makeAudit('Herbal team profile saved', `${actor.fullName} · ${collective.trim()}`),
     });
     setError('');
-    setFeedback('Herbal team profile saved.');
+    setFeedback('Herbal team practitioner profile saved.');
   };
 
   const submitHerbRecord = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!commonName.trim() || !scientificName.trim() || !plantDescription.trim() || !traditionalUses.trim() || !safetyInfo.trim()) {
-      setError('Common name, scientific name, plant description, traditional uses, and safety considerations are required.');
+      setError('Provide common name, scientific name, description, traditional applications, and safety considerations.');
       return;
     }
     const record: HerbalKnowledgeRecord = {
@@ -217,24 +436,20 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
       scientificName: scientificName.trim(),
       localNames: {
         en: commonName.trim(),
-        ...(lugandaName.trim() ? { lg: lugandaName.trim() } : {}),
-        ...(runyankoleName.trim() ? { nyn: runyankoleName.trim() } : {}),
-        ...(rutooroName.trim() ? { ttj: rutooroName.trim() } : {}),
+        lg: lugandaName.trim() || commonName.trim(),
+        nyn: runyankoleName.trim() || commonName.trim(),
+        ttj: rutooroName.trim() || commonName.trim(),
       },
       plantDescription: plantDescription.trim(),
       plantPartsUsed: partsUsed.split(',').map((s) => s.trim()).filter(Boolean),
       traditionalReportedUses: { en: traditionalUses.trim() },
-      availableResearch: { en: availableResearch.trim() || 'No peer-reviewed poultry trial submitted yet.' },
-      evidenceLimitations: {
-        en: evidenceLimitations.trim() || 'Plant identification does not prove treatment effectiveness; awaiting formal evidence review.',
-      },
+      availableResearch: { en: availableResearch.trim() || 'Pending scientific literature review.' },
+      evidenceLimitations: { en: evidenceLimitations.trim() || 'Plant identification does not prove treatment effectiveness.' },
       safetyInformation: { en: safetyInfo.trim() },
-      veterinaryGuidance: {
-        en: vetGuidance.trim() || 'Consult a qualified veterinarian for flock illness; never substitute unverified botanicals for vaccination or diagnosis.',
-      },
+      veterinaryGuidance: { en: vetGuidance.trim() || 'Does not replace qualified veterinary care or vaccination.' },
       references: references.split(';').map((s) => s.trim()).filter(Boolean),
       contributorUserId: actor?.userId ?? 'unknown',
-      contributorName: actor?.fullName ?? state.settings.profileName,
+      contributorName: actor?.fullName ?? 'Herbal Contributor',
       assignedToUserId: actor?.userId,
       reviewStatus: 'submitted',
       keywords: [commonName.toLowerCase(), scientificName.toLowerCase(), lugandaName.toLowerCase()].filter(Boolean),
@@ -320,7 +535,7 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
       type: 'ask-herbal-question',
       question: {
         id: makeRecordId('hq'),
-        farmerName: `${actor?.fullName ?? state.settings.profileName} (${state.settings.farmName})`,
+        farmerName: `${actor?.fullName ?? state.settings.profileName} (${farmCtx.activeFarmName})`,
         question: farmerQuestionText.trim(),
         askedAt: `Today · ${currentTimeLabel()}`,
       },
@@ -395,42 +610,117 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
     setFeedback(`${product.name} updated (${regulatoryStatus}).`);
   };
 
+  const requestMarketplaceProduct = (product: HerbalProduct) => {
+    setInquiryCountMap((prev) => ({ ...prev, [product.id]: (prev[product.id] ?? 0) + 1 }));
+    setFeedback(`Simulated purchase inquiry logged for "${product.name}" (Batch ${product.batchCode}). Direct fulfillment stays with ${product.supplier}.`);
+  };
+
   const approvedCount = herbal.records.filter((r) => r.reviewStatus === 'approved_for_educational_publication').length;
   const approvedProdCount = herbal.products.filter((p) => p.approvedForListing).length;
+  const activeCountryLangs = getLanguagesForCountry(state.settings.country ?? 'UG');
+  const selectableLangs = Array.from(new Set([...activeCountryLangs, ...ALL_ACTIVE_LANGUAGES]));
 
   return (
     <div className="page-stack">
       <PageTitle
-        eyebrow="STAGE 5 · FLOCKORA HERBAL NETWORK"
+        eyebrow="FLOCKORA HERBAL NETWORK · KNOWLEDGE, PORTAL & MARKETPLACE"
         title={mode === 'farmer' ? 'Herbal & Natural Poultry Network' : 'Herbal Team Portal'}
-        description="Integrate traditional botanical knowledge, evidence & safety review, collaborative research, and verified herbal products with strict veterinary safeguards."
+        description="Active botanical stakeholder ecosystem uniting ethnoveterinary knowledge, scientific validation, multilingual Voice + Bird-Photo AI assistance, and traceable herbal products."
         action={
-          <Badge appearance="tint" color="success" icon={<LeafTwoRegular />}>
-            {approvedCount} Approved Herbs · {approvedProdCount} Approved Products
-          </Badge>
+          <div className="row-actions">
+            <Dropdown
+              size="small"
+              aria-label="Herbal Network language selector"
+              value={`${langMeta.label} (${langMeta.nativeName})`}
+              selectedOptions={[language]}
+              onOptionSelect={(_, d) => {
+                if (isSupportedLanguage(d.optionValue)) {
+                  dispatch({ type: 'update-settings', settings: { language: d.optionValue } });
+                }
+              }}
+            >
+              {selectableLangs.map((code) => (
+                <Option key={code} value={code} text={`${LANGUAGE_METADATA[code].label} (${LANGUAGE_METADATA[code].nativeName})`}>
+                  {LANGUAGE_METADATA[code].label} ({LANGUAGE_METADATA[code].nativeName})
+                </Option>
+              ))}
+            </Dropdown>
+            <Badge appearance="tint" color="success" icon={<LeafTwoRegular />}>
+              {approvedCount} Approved Herbs · {approvedProdCount} Verified Products
+            </Badge>
+          </div>
         }
       />
 
       <HeroPanel
         eyebrow="ETHNOBOTANICAL COLLABORATION · EVIDENCE & SAFETY FIRST"
         title="Active herbal stewardship with scientific accountability."
-        description="Plant identification is never treated as proof of treatment effectiveness. Only records approved for educational publication appear in farmer guidance and LocalVoice."
+        description="Plant identification is never treated as proof of treatment effectiveness. Only records approved for educational publication appear in farmer guidance, Herbal AI Assistant, and LocalVoice."
         heroImage="images/herbal-mortar.jpg"
         statusLabel={`${approvedCount} Approved Herbs`}
         statusDetail={`${approvedProdCount} approved products · ${farmCtx.contextSummary}`}
-        primaryAction={<Button appearance="primary" icon={<BookOpenRegular />} onClick={() => selectTab('repository')}>Knowledge Repository</Button>}
+        primaryAction={
+          <Button appearance="primary" icon={<LocalLanguageRegular />} onClick={() => selectTab('assistant')}>
+            Ask Herbal AI (Voice &amp; Photo)
+          </Button>
+        }
         secondaryAction={
-          canSubmitHerb
-            ? <Button appearance="secondary" icon={<AddRegular />} onClick={() => selectTab('submit')}>Submit Herb Information</Button>
-            : <Button appearance="secondary" icon={<ShoppingBagRegular />} onClick={() => selectTab('products')}>Herbal Marketplace</Button>
+          <Button appearance="secondary" icon={<ShoppingBagRegular />} onClick={() => selectTab('products')}>
+            Explore Marketplace
+          </Button>
         }
       />
+
+      {/* 3 Interconnected Ecosystem Pillars */}
+      <section className="hn-pillar-strip" aria-label="Three connected Herbal Network areas">
+        <button
+          type="button"
+          className={activePillar === 'knowledge' ? 'hn-pillar-card hn-pillar-card--active' : 'hn-pillar-card'}
+          onClick={() => selectTab('repository')}
+        >
+          <div>
+            <strong style={{ display: 'block', fontSize: 14 }}>1. Knowledge &amp; Research</strong>
+            <span style={{ fontSize: 12, opacity: 0.88 }}>
+              Herbal Library, Plant ID, Voice/Image AI &amp; Trials
+            </span>
+          </div>
+          <BookOpenRegular style={{ fontSize: 22 }} />
+        </button>
+
+        <button
+          type="button"
+          className={activePillar === 'portal' ? 'hn-pillar-card hn-pillar-card--active' : 'hn-pillar-card'}
+          onClick={() => selectTab(mode === 'portal' ? 'dashboard' : 'questions')}
+        >
+          <div>
+            <strong style={{ display: 'block', fontSize: 14 }}>2. Herbal Team Portal</strong>
+            <span style={{ fontSize: 12, opacity: 0.88 }}>
+              Practitioner Profiles, Consultations &amp; 8-Stage Review
+            </span>
+          </div>
+          <PeopleCommunityRegular style={{ fontSize: 22 }} />
+        </button>
+
+        <button
+          type="button"
+          className={activePillar === 'marketplace' ? 'hn-pillar-card hn-pillar-card--active' : 'hn-pillar-card'}
+          onClick={() => selectTab('products')}
+        >
+          <div>
+            <strong style={{ display: 'block', fontSize: 14 }}>3. Herbal Marketplace</strong>
+            <span style={{ fontSize: 12, opacity: 0.88 }}>
+              Verified Botanicals, Batch Traceability &amp; Buyer Demand
+            </span>
+          </div>
+          <ShoppingBagRegular style={{ fontSize: 22 }} />
+        </button>
+      </section>
 
       <MessageBar intent="warning">
         <WarningRegular />
         <MessageBarBody>
           <MessageBarTitle>Scientific &amp; Veterinary Safeguard</MessageBarTitle>
-          Plant identification must not be treated as proof of treatment effectiveness. Herbal records and products do not replace qualified veterinary diagnosis or vaccination, and unsupported efficacy claims are prohibited.
+          Traditional uses are strictly distinguished from scientifically validated evidence. Unverified treatment claims and dosages are prohibited, and herbal records never replace qualified veterinary diagnosis or vaccination.
         </MessageBarBody>
       </MessageBar>
 
@@ -439,8 +729,8 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
 
       <Card className="content-card">
         <div className="panel-color-bar panel-color-bar--purple">
-          <span>FLOCKORA Herbal Knowledge &amp; Research Workspace</span>
-          <Badge appearance="filled" color="success">{visibleRecords.length} records</Badge>
+          <span>FLOCKORA Herbal Knowledge, Team &amp; Marketplace Workspace</span>
+          <Badge appearance="filled" color="success">{visibleRecords.length} records · {langMeta.label}</Badge>
         </div>
         <TabList
           selectedValue={activeTab}
@@ -450,6 +740,8 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
         >
           {mode === 'portal' ? <Tab value="dashboard" icon={<LeafTwoRegular />}>Herbal Dashboard</Tab> : null}
           <Tab value="repository" icon={<BookOpenRegular />}>Knowledge Repository <Badge appearance="tint">{visibleRecords.length}</Badge></Tab>
+          <Tab value="assistant" icon={<LocalLanguageRegular />}>Herbal AI Assistant</Tab>
+          <Tab value="identify" icon={<CameraRegular />}>Herb Identification</Tab>
           {canSubmitHerb ? <Tab value="submit" icon={<AddRegular />}>Submit Herb Info</Tab> : null}
           {(canViewResearch || mode === 'portal') ? <Tab value="research" icon={<PeopleCommunityRegular />}>Research Projects <Badge appearance="tint">{herbal.researchProjects.length}</Badge></Tab> : null}
           <Tab value="products" icon={<ShoppingBagRegular />}>Product Management <Badge appearance="tint">{visibleProducts.length}</Badge></Tab>
@@ -458,6 +750,7 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
           {(canSubmitHerb || canReviewHerb) ? <Tab value="history" icon={<HistoryRegular />}>Contribution History</Tab> : null}
         </TabList>
 
+        {/* TAB 1: HERBAL TEAM PORTAL DASHBOARD (#1) */}
         {activeTab === 'dashboard' ? (
           <div className="page-stack" style={{ marginTop: 14 }}>
             <div className="metric-grid metric-grid--compact">
@@ -466,6 +759,26 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
               <MetricTile label="Active Research Projects" value={String(herbal.researchProjects.length)} icon={<PeopleCommunityRegular />} />
               <MetricTile label="Open Farmer Questions" value={String(herbal.farmerQuestions.filter((q) => !q.response).length)} icon={<ClipboardTaskRegular />} />
             </div>
+
+            <Card className="content-card">
+              <CardHeader
+                header={<SectionHeading title="Registered Herbal Practitioners & Collectives" icon={<PeopleCommunityRegular />} />}
+                description="Authorized herbal teams contributing verified ethnobotanical knowledge and traceable inputs."
+              />
+              <div className="record-list">
+                {herbal.profiles.map((prof) => (
+                  <Card key={prof.id} className="record-row">
+                    <div className="record-row__main">
+                      <strong>{prof.name} · {prof.collective}</strong>
+                      <Caption1>Region: {prof.region} · Specialty: {prof.specialty}</Caption1>
+                    </div>
+                    <Badge appearance="tint" color={prof.charterAccepted ? 'success' : 'warning'}>
+                      {prof.charterAccepted ? 'Charter Accepted' : 'Pending Charter'}
+                    </Badge>
+                  </Card>
+                ))}
+              </div>
+            </Card>
 
             {canSubmitHerb ? (
               <Card className="content-card">
@@ -489,48 +802,256 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
           </div>
         ) : null}
 
-        {activeTab === 'repository' ? (
-          <div className="record-list" style={{ marginTop: 14 }}>
-            {visibleRecords.map((rec) => {
-              const statusMeta = HERBAL_REVIEW_STATUS_META[rec.reviewStatus];
-              return (
-                <Card key={rec.id} className="content-card">
-                  <div className="row-title">
-                    <Title3>{rec.commonName} (<em>{rec.scientificName}</em>)</Title3>
-                    <Badge appearance="tint" color={statusMeta.color}>{statusMeta.label}</Badge>
+        {/* TAB 2: MULTILINGUAL VOICE + BIRD IMAGE HERBAL AI ASSISTANT (#11) */}
+        {activeTab === 'assistant' ? (
+          <div className="hn-assistant-shell" style={{ marginTop: 14 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div>
+                <Title3 style={{ margin: 0 }}>Herbal AI Assistant (Local Language, Voice &amp; Bird Image)</Title3>
+                <Caption1>
+                  Explain the bird’s condition by text or voice in <strong>{langMeta.label} ({langMeta.nativeName})</strong>, or upload a photo of the bird to retrieve strictly approved, evidence-separated herbal guidance.
+                </Caption1>
+              </div>
+              {navigate ? (
+                <Button size="small" appearance="outline" onClick={() => navigate('/localvoice?tab=herbal')}>
+                  Open Full LocalVoice Hub
+                </Button>
+              ) : null}
+            </div>
+
+            <form className="page-form" onSubmit={handleRunHerbalAssistant}>
+              <Field label={`Describe the bird's condition in ${langMeta.label} (${langMeta.nativeName})`}>
+                <Textarea
+                  value={assistantQuery}
+                  onChange={(_, d) => setAssistantQuery(d.value)}
+                  placeholder="e.g. Watery droppings and low appetite in House 1, or ask in Luganda (okunywa amazzi ga kigaji / emmere ya moringa)..."
+                />
+              </Field>
+
+              <div className="filters-row" style={{ alignItems: 'end' }}>
+                <Field label="Upload photo of bird (optional visual inspection)">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    aria-label="Upload bird image for herbal consultation"
+                    onChange={(e) => void handleBirdPhotoSelected(e.target.files?.[0] ?? null)}
+                  />
+                </Field>
+                <div className="row-actions">
+                  <Button
+                    type="button"
+                    appearance="secondary"
+                    icon={<MicRegular />}
+                    onClick={handleAssistantVoiceInput}
+                  >
+                    {assistantListening ? 'Listening…' : `Voice Input (${langMeta.label})`}
+                  </Button>
+                  <Button type="submit" appearance="primary" disabled={assistantBusy} icon={<LeafTwoRegular />}>
+                    {assistantBusy ? 'Inspecting Bird Image…' : 'Recommend Approved Herbs'}
+                  </Button>
+                </div>
+              </div>
+            </form>
+
+            {assistantBirdPreview ? (
+              <Card className="content-card" style={{ padding: 12 }}>
+                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <img
+                    src={assistantBirdPreview}
+                    alt="Uploaded bird inspection preview"
+                    style={{ width: 140, height: 100, objectFit: 'cover', borderRadius: 10, border: '1px solid #cbd5e1' }}
+                  />
+                  <div style={{ flex: 1, minWidth: 220 }}>
+                    <strong>Uploaded Bird Image Context</strong>
+                    <Body1 style={{ marginTop: 4 }}>{assistantBirdInspection?.visualNote}</Body1>
                   </div>
-                  <Caption1>
-                    Local names: EN={rec.localNames.en ?? '—'} · LG={rec.localNames.lg ?? '—'} · NYN={rec.localNames.nyn ?? '—'} · TTJ={rec.localNames.ttj ?? '—'}
-                  </Caption1>
-                  <Caption1>
-                    Contributor: {rec.contributorName} · Parts used: {rec.plantPartsUsed.join(', ') || 'Not specified'} · Updated {rec.updatedAt}
-                  </Caption1>
-                  <Body1 style={{ marginTop: 6 }}><strong>Plant description:</strong> {rec.plantDescription}</Body1>
-                  <Body1><strong>Traditional applications:</strong> {resolveLocalizedText(language, rec.traditionalReportedUses).text}</Body1>
-                  <Body1><strong>Available research:</strong> {resolveLocalizedText(language, rec.availableResearch).text}</Body1>
-                  <Body1><strong>Evidence limitations:</strong> {resolveLocalizedText(language, rec.evidenceLimitations).text}</Body1>
-                  <Body1><strong>Safety considerations:</strong> {resolveLocalizedText(language, rec.safetyInformation).text}</Body1>
-                  <Body1><strong>Veterinary guidance:</strong> {resolveLocalizedText(language, rec.veterinaryGuidance).text}</Body1>
-                  {rec.references.length > 0 ? <Caption1>References: {rec.references.join(' | ')}</Caption1> : null}
-                  {rec.reviewNotes ? <Caption1>Reviewer note: {rec.reviewNotes}</Caption1> : null}
-                  {canReviewHerb ? (
-                    <div className="hero-actions" style={{ marginTop: 8 }}>
-                      <Button
-                        size="small"
-                        appearance="primary"
-                        onClick={() => {
-                          setReviewTarget(rec);
-                          setNextStatus(rec.reviewStatus);
-                          setReviewNotes(rec.reviewNotes ?? '');
-                        }}
-                      >
-                        Update Review Status
-                      </Button>
+                </div>
+              </Card>
+            ) : null}
+
+            {assistantResponse ? (
+              <div className="page-stack">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <Badge appearance="filled" color="success">
+                    Active Language: {assistantResponse.languageLabel}
+                  </Badge>
+                  <Button
+                    size="small"
+                    appearance="outline"
+                    icon={<Speaker2Regular />}
+                    onClick={() => speakTextInLanguage(assistantResponse.spokenScript)}
+                  >
+                    Listen in {langMeta.label}
+                  </Button>
+                </div>
+
+                {assistantResponse.urgentVetWarning ? (
+                  <MessageBar intent="error">
+                    <HeartPulseRegular />
+                    <MessageBarBody>
+                      <MessageBarTitle>Urgent Veterinary Escalation Required</MessageBarTitle>
+                      {assistantResponse.urgentVetWarning}
+                    </MessageBarBody>
+                  </MessageBar>
+                ) : null}
+
+                {assistantResponse.matches.map((match) => (
+                  <Card key={match.record.id} className="content-card">
+                    <div className="row-title">
+                      <Title3>{match.localName} — <em>{match.record.scientificName}</em></Title3>
+                      <Badge appearance="tint" color="success">Approved Educational Record</Badge>
                     </div>
-                  ) : null}
-                </Card>
-              );
-            })}
+                    <Caption1>{match.matchReason}</Caption1>
+                    <div className="hn-knowledge-trio" style={{ marginTop: 8 }}>
+                      <div className="hn-trio-tile hn-trio-tile--traditional">
+                        <strong>Traditional Reported Use</strong>
+                        <Body1>{match.traditionalSummary}</Body1>
+                      </div>
+                      <div className="hn-trio-tile hn-trio-tile--science">
+                        <strong>Scientific Evidence &amp; Limitations</strong>
+                        <Body1>{match.scientificSummary}</Body1>
+                        <Caption1>{match.evidenceLimitations}</Caption1>
+                      </div>
+                      <div className="hn-trio-tile hn-trio-tile--safety">
+                        <strong>Safety &amp; Veterinary Guidance</strong>
+                        <Body1>{match.safetyNote}</Body1>
+                        <Caption1>{match.vetGuidance}</Caption1>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+
+                <Caption1>{assistantResponse.generalDisclaimer}</Caption1>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* TAB 3: HERBAL KNOWLEDGE LIBRARY (#2, #10) */}
+        {activeTab === 'repository' ? (
+          <div className="page-stack" style={{ marginTop: 14 }}>
+            <div className="hn-knowledge-trio" aria-label="Evidence classification guide">
+              <div className="hn-trio-tile hn-trio-tile--traditional">
+                <strong>1. Traditional Reported Uses</strong>
+                <Caption1>Documented community and smallholder ethnobotanical observations.</Caption1>
+              </div>
+              <div className="hn-trio-tile hn-trio-tile--science">
+                <strong>2. Scientific Evidence &amp; Limits</strong>
+                <Caption1>Peer-reviewed findings separated from unproven cure or dosage claims.</Caption1>
+              </div>
+              <div className="hn-trio-tile hn-trio-tile--safety">
+                <strong>3. LocalVoice &amp; Vet Safeguards</strong>
+                <Caption1>Accessible in {langMeta.label} ({langMeta.nativeName}) with audio readback.</Caption1>
+              </div>
+            </div>
+
+            <div className="record-list">
+              {visibleRecords.map((rec) => {
+                const statusMeta = HERBAL_REVIEW_STATUS_META[rec.reviewStatus];
+                const localizedTrad = resolveLocalizedText(language, rec.traditionalReportedUses).text;
+                const localizedSafety = resolveLocalizedText(language, rec.safetyInformation).text;
+                const localizedVet = resolveLocalizedText(language, rec.veterinaryGuidance).text;
+                return (
+                  <Card key={rec.id} className="content-card">
+                    <div className="row-title">
+                      <Title3>{rec.commonName} (<em>{rec.scientificName}</em>)</Title3>
+                      <div className="row-actions">
+                        <Button
+                          size="small"
+                          appearance="outline"
+                          icon={<Speaker2Regular />}
+                          onClick={() => speakTextInLanguage(`${rec.commonName}. ${localizedTrad} ${localizedSafety} ${localizedVet}`)}
+                        >
+                          Listen ({langMeta.label})
+                        </Button>
+                        <Badge appearance="tint" color={statusMeta.color}>{statusMeta.label}</Badge>
+                      </div>
+                    </div>
+                    <Caption1>
+                      Local names: EN={rec.localNames.en ?? '—'} · LG={rec.localNames.lg ?? '—'} · NYN={rec.localNames.nyn ?? '—'} · TTJ={rec.localNames.ttj ?? '—'}
+                    </Caption1>
+                    <Caption1>
+                      Contributor: {rec.contributorName} · Parts used: {rec.plantPartsUsed.join(', ') || 'Not specified'} · Updated {rec.updatedAt}
+                    </Caption1>
+                    <Body1 style={{ marginTop: 6 }}><strong>Plant description:</strong> {rec.plantDescription}</Body1>
+                    <div className="hn-knowledge-trio" style={{ marginTop: 8 }}>
+                      <div className="hn-trio-tile hn-trio-tile--traditional">
+                        <strong>Traditional Application</strong>
+                        <Body1>{localizedTrad}</Body1>
+                      </div>
+                      <div className="hn-trio-tile hn-trio-tile--science">
+                        <strong>Research &amp; Limitations</strong>
+                        <Body1>{resolveLocalizedText(language, rec.availableResearch).text}</Body1>
+                        <Caption1>{resolveLocalizedText(language, rec.evidenceLimitations).text}</Caption1>
+                      </div>
+                      <div className="hn-trio-tile hn-trio-tile--safety">
+                        <strong>Safety &amp; Vet Guidance</strong>
+                        <Body1>{localizedSafety}</Body1>
+                        <Caption1>{localizedVet}</Caption1>
+                      </div>
+                    </div>
+                    {rec.references.length > 0 ? <Caption1 style={{ marginTop: 6 }}>References: {rec.references.join(' | ')}</Caption1> : null}
+                    {rec.reviewNotes ? <Caption1>Reviewer note: {rec.reviewNotes}</Caption1> : null}
+                    {canReviewHerb ? (
+                      <div className="hero-actions" style={{ marginTop: 8 }}>
+                        <Button
+                          size="small"
+                          appearance="primary"
+                          onClick={() => {
+                            setReviewTarget(rec);
+                            setNextStatus(rec.reviewStatus);
+                            setReviewNotes(rec.reviewNotes ?? '');
+                          }}
+                        >
+                          Update Review Status
+                        </Button>
+                      </div>
+                    ) : null}
+                  </Card>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {/* TAB 4: HERB IDENTIFICATION UPLOAD (#3) */}
+        {activeTab === 'identify' ? (
+          <div className="page-stack" style={{ marginTop: 14 }}>
+            <CardHeader
+              header={<SectionHeading title="Botanical Specimen Identification Upload" icon={<CameraRegular />} />}
+              description="Upload a clear leaf, root, or bark photo for botanical assessment by the Herbal Team. Identification alone does not validate veterinary efficacy."
+            />
+            <form className="page-form" onSubmit={submitHerbIdentification}>
+              <div className="filters-row">
+                <Field label="Candidate plant / common name" required>
+                  <Input value={idCommonGuess} onChange={(_, d) => setIdCommonGuess(d.value)} placeholder="e.g. Kigaji / Bitter leaf" />
+                </Field>
+                <Field label={`Local name in ${langMeta.label}`}>
+                  <Input value={idLocalName} onChange={(_, d) => setIdLocalName(d.value)} placeholder="Enter local community name" />
+                </Field>
+              </div>
+              <Field label="Plant image (leaf, flower, stem, or dried sample)">
+                <input
+                  type="file"
+                  accept="image/*"
+                  aria-label="Upload plant image for identification"
+                  onChange={(e) => void handleIdentifyPhotoUpload(e.target.files?.[0] ?? null)}
+                />
+              </Field>
+              {idPlantPhoto ? (
+                <img
+                  src={idPlantPhoto}
+                  alt="Plant specimen preview"
+                  style={{ width: 180, height: 130, objectFit: 'cover', borderRadius: 12, border: '1px solid #cbd5e1' }}
+                />
+              ) : null}
+              <Field label="Observed morphological traits & harvest area" required>
+                <Textarea value={idMorphology} onChange={(_, d) => setIdMorphology(d.value)} placeholder="Describe leaf shape, sap color, aroma, height, and where harvested..." />
+              </Field>
+              <Button type="submit" appearance="primary" icon={<CameraRegular />}>
+                Submit Plant for Identification Assessment
+              </Button>
+            </form>
           </div>
         ) : null}
 
@@ -612,33 +1133,54 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
           </div>
         ) : null}
 
+        {/* TAB 7: e-CHARAK-INSPIRED HERBAL MARKETPLACE & TRACEABILITY (#5, #9) */}
         {activeTab === 'products' ? (
           <div className="page-stack" style={{ marginTop: 14 }}>
             <CardHeader
-              header={<SectionHeading title="Herbal Marketplace Products" icon={<ShoppingBagRegular />} />}
-              description="Only appropriately reviewed and authorized products are listed as approved. Unsupported veterinary efficacy claims are not allowed."
+              header={<SectionHeading title="Herbal Marketplace & Batch Traceability" icon={<ShoppingBagRegular />} />}
+              description="Verified raw botanicals and processed materials with source plot, supplier, batch code, processing method, and regulatory status."
             />
-            <div className="record-list">
+
+            <div className="hn-showcase-grid" aria-label="Verified botanical products showcase">
+              <div className="hn-highlight-banner">
+                <Badge appearance="filled" color="warning">e-Botanical Exchange</Badge>
+                <strong style={{ fontSize: 17 }}>Latest Verified Items</strong>
+                <span style={{ fontSize: 12.5, opacity: 0.92 }}>
+                  {approvedProdCount} reviewer-approved botanical listings with full farm-to-coop batch traceability.
+                </span>
+                <button type="button" className="hn-view-pill" onClick={() => selectTab('questions')}>
+                  Post Buyer Request →
+                </button>
+              </div>
+
               {visibleProducts.map((prod) => (
-                <Card key={prod.id} className="record-row">
-                  <div className="record-row__main">
-                    <div className="row-title">
-                      <strong>{prod.name}</strong>
-                      <Badge appearance="tint" color={prod.approvedForListing ? 'success' : 'warning'}>
-                        {prod.approvedForListing ? prod.regulatoryStatus : 'Unverified / Pending review'}
-                      </Badge>
-                    </div>
-                    <Caption1>
-                      {PRODUCT_CATEGORY_LABELS[prod.category]} · Supplier: {prod.supplier} · Source: {prod.source} · Batch: {prod.batchCode}
-                    </Caption1>
-                    <Caption1>
-                      Processing: {prod.processingMethod} · Quality evidence: {prod.qualityEvidence}
-                    </Caption1>
-                    <Caption1>
-                      Qty available: {prod.quantity} {prod.unit} · UGX {prod.unitPrice.toLocaleString()} / {prod.unit}
-                    </Caption1>
+                <article key={prod.id} className="hn-product-card">
+                  <img
+                    src={assetUrl(prod.category === 'raw_botanical' ? 'images/card-herbs.jpg' : 'images/herbal-mortar.jpg')}
+                    alt={prod.name}
+                    className="hn-product-thumb"
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <Badge appearance="tint" color={prod.approvedForListing ? 'success' : 'warning'}>
+                      {prod.approvedForListing ? prod.regulatoryStatus : 'Unverified / Pending review'}
+                    </Badge>
+                    <Caption1>Batch {prod.batchCode}</Caption1>
                   </div>
-                  <div className="row-actions">
+                  <strong style={{ fontSize: 13.5, color: '#102619' }}>{prod.name}</strong>
+                  <Caption1>Source: {prod.source} · Supplier: {prod.supplier}</Caption1>
+                  <strong style={{ fontSize: 14, color: '#15803d' }}>
+                    UGX {prod.unitPrice.toLocaleString()} / {prod.unit} ({prod.quantity} avail)
+                  </strong>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                    <button type="button" className="hn-view-pill" onClick={() => setTraceProduct(prod)}>
+                      View Traceability
+                    </button>
+                    {prod.approvedForListing ? (
+                      <Button size="small" appearance="primary" onClick={() => requestMarketplaceProduct(prod)}>
+                        Request ({inquiryCountMap[prod.id] ?? 0})
+                      </Button>
+                    ) : null}
                     {canApproveProduct ? (
                       prod.approvedForListing ? (
                         <Button size="small" appearance="secondary" onClick={() => toggleProductApproval(prod, false, 'Unverified')}>
@@ -661,7 +1203,7 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
                       )
                     ) : null}
                   </div>
-                </Card>
+                </article>
               ))}
             </div>
 
@@ -704,7 +1246,7 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
         {activeTab === 'questions' ? (
           <div className="page-stack" style={{ marginTop: 14 }}>
             <form className="page-form" onSubmit={submitQuestion}>
-              <Field label="Ask the Herbal Team a botanical / practice question">
+              <Field label={`Ask the Herbal Team (${farmCtx.activeFarmName})`}>
                 <Textarea value={farmerQuestionText} onChange={(_, d) => setFarmerQuestionText(d.value)} placeholder="Ask about plant identification, drying, storage, or safety..." />
               </Field>
               <Button type="submit" appearance="primary">Submit Question</Button>
@@ -740,7 +1282,7 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
 
         {activeTab === 'review' ? (
           <div className="record-list" style={{ marginTop: 14 }}>
-            <Caption1>Track all 8 review statuses from submission through safety review and publication approval.</Caption1>
+            <Caption1>Track all 8 approval workflow statuses from submission through safety review and publication approval.</Caption1>
             {herbal.records.map((r) => {
               const meta = HERBAL_REVIEW_STATUS_META[r.reviewStatus];
               return (
@@ -749,7 +1291,22 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
                     <strong>{r.commonName} ({r.scientificName})</strong>
                     <Caption1>Contributor: {r.contributorName} · Updated {r.updatedAt}</Caption1>
                   </div>
-                  <Badge appearance="tint" color={meta.color}>{meta.label}</Badge>
+                  <div className="row-actions">
+                    <Badge appearance="tint" color={meta.color}>{meta.label}</Badge>
+                    {canReviewHerb ? (
+                      <Button
+                        size="small"
+                        appearance="secondary"
+                        onClick={() => {
+                          setReviewTarget(r);
+                          setNextStatus(r.reviewStatus);
+                          setReviewNotes(r.reviewNotes ?? '');
+                        }}
+                      >
+                        Review
+                      </Button>
+                    ) : null}
+                  </div>
                 </Card>
               );
             })}
@@ -777,6 +1334,35 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
           </div>
         ) : null}
       </Card>
+
+      {/* Batch Traceability Dialog (#9) */}
+      <AppDialog
+        open={traceProduct !== null}
+        title={`Batch Traceability · ${traceProduct?.name ?? ''}`}
+        description="Verified supply-chain origin, supplier accountability, processing method, and regulatory status."
+        onClose={() => setTraceProduct(null)}
+        actions={
+          <Button appearance="primary" onClick={() => setTraceProduct(null)}>Close</Button>
+        }
+      >
+        {traceProduct ? (
+          <div style={{ display: 'grid', gap: 8 }}>
+            <div><strong>Batch Code:</strong> {traceProduct.batchCode}</div>
+            <div><strong>Category:</strong> {PRODUCT_CATEGORY_LABELS[traceProduct.category]}</div>
+            <div><strong>Botanical Source / Origin:</strong> {traceProduct.source}</div>
+            <div><strong>Supplier Collective:</strong> {traceProduct.supplier}</div>
+            <div><strong>Processing Method:</strong> {traceProduct.processingMethod}</div>
+            <div><strong>Quality Evidence:</strong> {traceProduct.qualityEvidence}</div>
+            <div>
+              <strong>Regulatory Status:</strong>{' '}
+              <Badge appearance="tint" color={traceProduct.approvedForListing ? 'success' : 'warning'}>
+                {traceProduct.regulatoryStatus}
+              </Badge>
+            </div>
+            <div><strong>Inventory &amp; Price:</strong> {traceProduct.quantity} {traceProduct.unit} · UGX {traceProduct.unitPrice.toLocaleString()}</div>
+          </div>
+        ) : null}
+      </AppDialog>
 
       <AppDialog
         open={reviewTarget !== null}
@@ -812,6 +1398,8 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
           </form>
         ) : null}
       </AppDialog>
+
+      <ValueChainStrip />
     </div>
   );
 }
