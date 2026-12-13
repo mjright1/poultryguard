@@ -201,7 +201,9 @@ export function buildMasterDashboardModel(params: {
     : 80;
 
   const pendingUsersCount = users.filter((u) => u.status === 'pending_approval').length;
-  const pendingOrgsCount = connect.organizations.filter((o) => o.verificationStatus !== 'verified').length;
+  const pendingOrgsCount = connect.organizations.filter(
+    (o) => o.verificationStatus !== 'verified' && o.verificationStatus !== 'connected',
+  ).length;
   const pendingHerbsCount = herbs.records.filter(
     (h) => h.reviewStatus !== 'approved_for_educational_publication' && h.reviewStatus !== 'withdrawn',
   ).length;

@@ -33,7 +33,7 @@ describe('FLOCKORA Connect workflows', () => {
     });
   });
 
-  it('allows registering a new institution in pending verification status', async () => {
+  it('allows registering a new institution in pending verification status with zero automatic farm access', async () => {
     render(
       <FluentProvider theme={lightTheme}>
         <MemoryRouter>
@@ -55,9 +55,93 @@ describe('FLOCKORA Connect workflows', () => {
     await waitFor(() => {
       expect(screen.getByText(/Busoga Agro SACCO registered in Pending verification status/i)).toBeInTheDocument();
     });
-  });
 
-  it('lets a farmer approve an incoming SACCO data request with time-limited consent', async () => {
+    // Newly registered organization appears first in table and blocks farm data by default
+    const partnerViewBtns = screen.getAllByRole('button', { name: /Partner View/i });
+    fireEvent.click(partnerViewBtns[0]!);
+    await waitFor(() => {
+      expect(screen.getByText(/Partner Portal View — Busoga Agro SACCO/i)).toBeInTheDocument();
+      expect(screen.getByText(/Zero Private Farm Data Exposed/i)).toBeInTheDocument();
+    });
+  }, 15000);
+
+  it('lets a farmer approve and revoke scoped consent directly in FLOCKORA Connect and gates Partner Dashboard visibility', async () => {
+    render(
+      <FluentProvider theme={lightTheme}>
+        <MemoryRouter>
+          <AuthProvider>
+            <FarmProvider>
+              <PartnersPage />
+            </FarmProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </FluentProvider>,
+    );
+
+    // Search for Green Acre SACCO and verify Partner View is initially blocked (verified != consented)
+    fireEvent.change(screen.getByLabelText(/Search institutional directory/i), {
+      target: { value: 'Green Acre SACCO' },
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: /Partner View/i })[0]!);
+    await waitFor(() => {
+      expect(screen.getByText(/Partner Portal View — Green Acre SACCO/i)).toBeInTheDocument();
+      expect(screen.getByText(/Zero Private Farm Data Exposed/i)).toBeInTheDocument();
+    });
+
+    // Switch to Consent & Data History tab and approve Green Acre SACCO
+    fireEvent.click(screen.getByRole('button', { name: /Consent & Data History/i }));
+    const approveButtons = await screen.findAllByRole('button', { name: /^Approve$/i });
+    fireEvent.click(approveButtons[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: /Approve Scoped Consent/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Approved Green Acre SACCO scoped access/i)).toBeInTheDocument();
+    });
+
+    // Return to Institutional Directory and check Green Acre SACCO Partner View now exposes ONLY consented scope
+    fireEvent.click(screen.getByRole('button', { name: /Institutional Directory/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Authorized Partner Scope/i)).toBeInTheDocument();
+    });
+  }, 15000);
+
+  it('supports 5-state Verification Centre transitions for Super Admin and monitors API error logs', async () => {
+    render(
+      <FluentProvider theme={lightTheme}>
+        <MemoryRouter>
+          <AuthProvider>
+            <FarmProvider>
+              <SwitchUserHelper userId="user-admin-1" />
+              <PartnersPage />
+            </FarmProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </FluentProvider>,
+    );
+
+    // Open Verification & Proposals tab -> inspect all 5 verification lifecycle filters
+    fireEvent.click(screen.getByRole('button', { name: /Verification & Proposals/i }));
+    expect(await screen.findByRole('button', { name: /Registered \(/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Pending \(/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Verified \(/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Connected \(/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Suspended \(/i })).toBeInTheDocument();
+
+    // Filter to Pending and approve EastAfrica AgriTech Sensors & ERP -> Verified
+    fireEvent.click(screen.getByRole('button', { name: /Pending \(/i }));
+    const approveVerifiedBtn = await screen.findByRole('button', { name: /Approve Verified/i });
+    fireEvent.click(approveVerifiedBtn);
+    await waitFor(() => {
+      expect(screen.getByText(/EastAfrica AgriTech Sensors & ERP updated to verified/i)).toBeInTheDocument();
+    });
+
+    // Switch to API & Integration Monitoring and filter Errors Only
+    fireEvent.click(screen.getByRole('button', { name: /API & Integration Monitoring/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Errors Only/i }));
+    expect(screen.getByText(/HTTP 403/i)).toBeInTheDocument();
+  }, 15000);
+
+  it('lets a farmer approve an incoming SACCO data request with time-limited consent in FarmTrust', async () => {
     render(
       <FluentProvider theme={lightTheme}>
         <MemoryRouter>

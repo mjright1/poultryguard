@@ -484,8 +484,21 @@ export type InstitutionCategory =
   | 'development_org'
   | 'technology_provider';
 
-export type InstitutionVerificationStatus = 'pending' | 'verified' | 'suspended';
+export type InstitutionVerificationStatus =
+  | 'registered'
+  | 'pending'
+  | 'verified'
+  | 'connected'
+  | 'suspended';
 export type InstitutionIntegrationStatus = 'Directory only' | 'Simulated integration' | 'Sandbox' | 'Production';
+
+export type PartnerCapabilityTag =
+  | 'Read'
+  | 'Write'
+  | 'Execute'
+  | 'Consent-Only'
+  | 'Sandbox API'
+  | 'Independent Decision';
 
 export interface InstitutionalOrg {
   id: string;
@@ -497,6 +510,10 @@ export interface InstitutionalOrg {
   serviceLocations: string[];
   verificationStatus: InstitutionVerificationStatus;
   integrationStatus: InstitutionIntegrationStatus;
+  capabilities?: PartnerCapabilityTag[];
+  apiConnectorType?: string;
+  usageCount?: number;
+  errorCount24h?: number;
   independentDecisionNote?: string;
   registeredByUserId?: string;
   createdAt: string;
