@@ -190,6 +190,16 @@ export interface FarmAlert {
   status: 'Open' | 'Acknowledged' | 'Snoozed' | 'Resolved';
 }
 
+export interface GeoCoordinate {
+  lat: number;
+  lng: number;
+}
+
+export type LocationVerificationStatus =
+  | 'registered_verified'
+  | 'gps_captured'
+  | 'planning_unverified';
+
 export interface FarmLocation {
   id: string;
   name: string;
@@ -198,6 +208,22 @@ export interface FarmLocation {
   longitude: number;
   radius: number;
   notes: string;
+  verificationStatus?: LocationVerificationStatus;
+  boundaryPolygon?: GeoCoordinate[];
+  farmId?: string;
+}
+
+export interface DiseaseSurveillanceZone {
+  id: string;
+  title: string;
+  district: string;
+  centerLat: number;
+  centerLng: number;
+  radiusKm: number;
+  severity: 'Watch' | 'Elevated' | 'Critical Biosecurity';
+  signalSource: 'Veterinary Registry' | 'Farm Mortality / Flock Health' | 'Community Early Warning';
+  reportedAt: string;
+  advisory: string;
 }
 
 export interface WeatherReading {
@@ -714,6 +740,7 @@ export interface FarmExtensionState {
   connect?: ConnectState;
   agriCredit?: AgriCreditState;
   marketplace?: MarketplaceState;
+  surveillanceZones?: DiseaseSurveillanceZone[];
   activeFarmId?: string;
   registeredFarms?: RegisteredFarm[];
   dailyFarmRecords?: DailyFarmRecord[];

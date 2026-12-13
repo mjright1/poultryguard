@@ -11,13 +11,11 @@ import {
   CameraRegular,
   FoodEggRegular,
   HeartPulseRegular,
-  LocationRegular,
   WalletRegular,
   WrenchScrewdriverRegular,
 } from '@fluentui/react-icons';
 import type {
   FarmExtensionState,
-  FarmLocation,
   FinanceEntry,
   HousingRecord,
   KnowledgeArticle,
@@ -245,57 +243,7 @@ export function AlertsPage() {
   );
 }
 
-export function FarmGeoPage() {
-  const { extension, update } = useExtension();
-  const [selectedId, setSelectedId] = useState(extension.locations[0]?.id ?? '');
-  const selected = extension.locations.find((location) => location.id === selectedId);
-  const [latitude, setLatitude] = useState(String(selected?.latitude ?? ''));
-  const [longitude, setLongitude] = useState(String(selected?.longitude ?? ''));
-  const [radius, setRadius] = useState(String(selected?.radius ?? ''));
-  const [notes, setNotes] = useState(selected?.notes ?? '');
-  const chooseLocation = (id: string) => {
-    setSelectedId(id);
-    const record = extension.locations.find((location) => location.id === id);
-    if (record) {
-      setLatitude(String(record.latitude));
-      setLongitude(String(record.longitude));
-      setRadius(String(record.radius));
-      setNotes(record.notes);
-    }
-  };
-  const save = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!selected) return;
-    const patch: FarmLocation = { ...selected, latitude: Number(latitude), longitude: Number(longitude), radius: Number(radius), notes: notes.trim() };
-    update((current) => ({ ...current, locations: current.locations.map((location) => location.id === selected.id ? patch : location) }), 'Farm geo record updated', selected.name);
-  };
-  return (
-    <PageFrame eyebrow="Farm operations" title="Farm geo & house locations" description="Edit synthetic planning coordinates and geofence radius records stored on this device.">
-      <Notice><LocationRegular /> Schematic only: these are synthetic coordinates for planning. No GPS, maps, geolocation permission, or device tracking is connected.</Notice>
-      <Panel title="Farm layout · schematic">
-        <div className="farm-map" role="img" aria-label="Schematic farm locations">
-          <div className="farm-map__grid" />
-          {extension.locations.map((location, index) => (
-            <button type="button" className={`map-pin ${location.id === selectedId ? 'map-pin--selected' : ''}`} key={location.id} style={{ left: `${24 + (index * 27) % 58}%`, top: `${25 + (index * 31) % 48}%` }} onClick={() => chooseLocation(location.id)}>
-              <span>{location.type === 'Farm' ? '●' : '■'}</span>{location.name}
-            </button>
-          ))}
-          <small className="farm-map__caption">Kawempe Farm · synthetic schematic, not to scale</small>
-        </div>
-      </Panel>
-      {selected ? <Panel title={`Edit ${selected.name} location`}>
-        <form className="expanded-form" onSubmit={save}>
-          <label>Location<Select value={selectedId} onChange={(_, data) => chooseLocation(data.value)}>{extension.locations.map((location) => <option key={location.id} value={location.id}>{location.name} · {location.type}</option>)}</Select></label>
-          <label>Latitude<Input required type="number" min={-90} max={90} step="0.0001" value={latitude} onChange={(_, data) => setLatitude(data.value)} /></label>
-          <label>Longitude<Input required type="number" min={-180} max={180} step="0.0001" value={longitude} onChange={(_, data) => setLongitude(data.value)} /></label>
-          <label>Geofence radius (m)<Input required type="number" min={1} max={10000} value={radius} onChange={(_, data) => setRadius(data.value)} /></label>
-          <label className="expanded-form__wide">Notes<Input maxLength={120} value={notes} onChange={(_, data) => setNotes(data.value)} /></label>
-          <Button type="submit" appearance="primary">Save local location</Button>
-        </form>
-      </Panel> : null}
-    </PageFrame>
-  );
-}
+export { FarmGeoPage } from './FarmGeoPage';
 
 export function WeatherPage() {
   const { state, extension, update } = useExtension();

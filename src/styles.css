@@ -5856,6 +5856,220 @@ select:focus-visible,
   place-items: center;
 }
 
+/* ============================================================
+   FLOCKORA Geographical Intelligence & Early Warning (.fg-*)
+   Inspired by modern GIS Map Layers + Floating Cards UI
+   ============================================================ */
+
+.detail-grid > div {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+}
+
+.fg-shell {
+  border-radius: 16px;
+  border: 1px solid #cbd5e1;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fg-topbar {
+  background: #0f2419;
+  color: #f8fafc;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.fg-topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fg-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fg-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  min-height: 520px;
+}
+
+.fg-canvas-stage {
+  position: relative;
+  min-height: 520px;
+  background: linear-gradient(160deg, #1b3b28 0%, #274a32 45%, #1d3528 100%);
+  overflow: hidden;
+}
+
+.fg-tile-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.fg-tile-backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fg-vector-svg {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 520px;
+  display: block;
+}
+
+.fg-floating-left {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 5;
+  width: 224px;
+  display: grid;
+  gap: 10px;
+}
+
+.fg-float-card {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #d5e2d8;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+  display: grid;
+  gap: 6px;
+}
+
+.fg-float-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.fg-map-toolbar {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  padding: 6px;
+  display: grid;
+  gap: 6px;
+}
+
+.fg-tool-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+}
+
+.fg-tool-btn:hover,
+.fg-tool-btn.is-active {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.fg-coord-pill {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  background: rgba(15, 23, 42, 0.88);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 5px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: nowrap;
+}
+
+.fg-layers-panel {
+  border-left: 1px solid #dbe4de;
+  background: #f8faf9;
+  padding: 16px;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.fg-layer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  font-size: 13px;
+}
+
+.fg-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.fg-radio-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 5px 4px;
+  cursor: pointer;
+}
+
+@media (max-width: 980px) {
+  .fg-workbench {
+    grid-template-columns: 1fr;
+  }
+
+  .fg-layers-panel {
+    border-left: none;
+    border-top: 1px solid #dbe4de;
+  }
+
+  .fg-floating-left {
+    position: static;
+    width: auto;
+    padding: 10px;
+  }
+}
+
 
 
 
