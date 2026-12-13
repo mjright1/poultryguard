@@ -5053,6 +5053,330 @@ select:focus-visible,
   }
 }
 
+/* ============================================================
+   FLOCKORA LocalVoice Farmer Assistant UI (.lv-*)
+   Styled in FLOCKORA emerald (#0f5629 / #16a34a) inspired by
+   Farmer Assistant clean chat + language tiles + Text/Voice dock
+   ============================================================ */
+
+.lv-assistant-card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 16px;
+  border: 1px solid #d5e6da;
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(15, 86, 41, 0.08);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lv-tablist-wrap {
+  display: flex;
+  flex-wrap: wrap !important;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.page-title {
+  flex-wrap: wrap;
+}
+
+.page-title__actions {
+  max-width: 100%;
+}
+
+.lv-top-banner {
+  background: linear-gradient(125deg, #0f5629 0%, #15803d 65%, #16a34a 100%);
+  color: #ffffff;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.lv-brand-cluster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.lv-brand-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #0f5629;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.14);
+  flex-shrink: 0;
+}
+
+.lv-top-status-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lv-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #f0fdf4;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lv-lang-toolbar {
+  padding: 14px 20px;
+  background: #f7fbf8;
+  border-bottom: 1px solid #e2ece5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.lv-lang-tiles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lv-lang-tile {
+  min-width: 74px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #d1dfd5;
+  background: #ffffff;
+  color: #1e293b;
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.lv-lang-tile:hover {
+  border-color: #16a34a;
+  transform: translateY(-1px);
+}
+
+.lv-lang-tile.is-active {
+  background: #16a34a;
+  border-color: #15803d;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.28);
+}
+
+.lv-lang-tile-native {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.lv-lang-tile-sub {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.lv-chat-viewport {
+  padding: 16px 20px;
+  background: #fafdfb;
+  min-height: 250px;
+  max-height: 390px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lv-msg-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.lv-msg-row.is-user {
+  justify-content: flex-end;
+}
+
+.lv-msg-row.is-bot {
+  justify-content: flex-start;
+}
+
+.lv-bubble-user {
+  max-width: min(76%, 600px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  color: #ffffff;
+  padding: 12px 15px;
+  border-radius: 16px 16px 4px 16px;
+  box-shadow: 0 4px 14px rgba(22, 163, 74, 0.22);
+  display: grid;
+  gap: 6px;
+}
+
+.lv-bubble-bot {
+  max-width: min(86%, 700px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: #f1f5f2;
+  border: 1px solid #dce6df;
+  color: #0f172a;
+  padding: 13px 16px;
+  border-radius: 16px 16px 16px 4px;
+  display: grid;
+  gap: 8px;
+}
+
+.lv-bubble-bot-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.lv-play-inline {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid #cbd9cf;
+  background: #ffffff;
+  color: #0f5629;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.lv-play-inline:hover {
+  background: #16a34a;
+  color: #ffffff;
+  border-color: #16a34a;
+}
+
+.lv-msg-time {
+  font-size: 11px;
+  opacity: 0.72;
+}
+
+.lv-composer-dock {
+  border-top: 1px solid #e2ece5;
+  background: #ffffff;
+  padding: 14px 20px 18px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.lv-mode-switch-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  background: #f1f5f2;
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.lv-mode-btn {
+  border: none;
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: transparent;
+  color: #475569;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.lv-mode-btn.is-active {
+  background: #16a34a;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(22, 163, 74, 0.24);
+}
+
+.lv-composer-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lv-media-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  border: 1px solid #86efac;
+  font-size: 12px;
+}
+
+.lv-media-thumb {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+}
+
+.lv-topic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .lv-bubble-user,
+  .lv-bubble-bot {
+    max-width: 96%;
+  }
+
+  .lv-lang-toolbar,
+  .lv-top-banner,
+  .lv-chat-viewport,
+  .lv-composer-dock {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+}
+
 
 
 

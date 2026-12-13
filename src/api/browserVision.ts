@@ -156,8 +156,15 @@ async function renderSourceToCanvas(file: File): Promise<{ canvases: Array<{ can
     video.playsInline = true;
     video.src = url;
     await new Promise<void>((resolve, reject) => {
-      video.onloadeddata = () => resolve();
-      video.onerror = () => reject(new Error('Video decode failed'));
+      const timer = setTimeout(() => reject(new Error('Video decode timed out')), 4000);
+      video.onloadeddata = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      video.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error('Video decode failed'));
+      };
     });
 
     const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 2;
