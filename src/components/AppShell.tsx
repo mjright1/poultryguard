@@ -86,7 +86,7 @@ function iconForNavItem(id: string): ReactElement {
   if (id === 'reports' || id === 'gov-reports') return <DocumentBulletListRegular />;
   if (id === 'localvoice' || id === 'lv-assistant' || id === 'lv-voice' || id === 'lv-langs') return <LocalLanguageRegular />;
   if (id.includes('herbal') || id === 'vet-herbal' || id === 'res-herbal' || id === 'lv-herbal' || id === 'market-herbs') return <LeafTwoRegular />;
-  if (id.includes('vet') || id === 'ft-health') return <HeartPulseRegular />;
+  if (id.includes('vet') || id === 'ft-health' || id === 'disease-intel' || id === 'gov-disease') return <HeartPulseRegular />;
   if (id.includes('market') || id.includes('buyer') || id.includes('supplier') || id.includes('hatchery')) return <ShoppingBagRegular />;
   if (id === 'knowledge' || id === 'lv-knowledge') return <BookOpenRegular />;
   if (id === 'cooperative' || id === 'connect-coop') return <PeopleCommunityRegular />;

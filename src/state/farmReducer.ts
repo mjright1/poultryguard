@@ -8,6 +8,8 @@ import type {
   DeveloperApp,
   DeveloperLogEntry,
   Disclosure,
+  DiseaseReport,
+  DiseaseReportStatus,
   EggBatch,
   FarmSettings,
   FarmState,
@@ -38,6 +40,7 @@ import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
 import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { SEED_AGRI_CREDIT } from '../finance/agriCredit';
 import { SEED_MARKETPLACE_STATE } from '../market/marketSeed';
+import { SEED_DISEASE_REPORTS } from '../disease/diseaseSeed';
 
 export type FarmAction =
   | { type: 'add-flock'; flock: Flock }
@@ -80,6 +83,15 @@ export type FarmAction =
       status: MarketplaceOrderStatus;
       logisticsPartner?: string;
       updatedAt: string;
+      audit: AuditEvent;
+    }
+  | { type: 'report-disease-case'; report: DiseaseReport; audit: AuditEvent }
+  | {
+      type: 'verify-disease-case';
+      reportId: string;
+      status: DiseaseReportStatus;
+      verifiedByVet: string;
+      verifiedAt: string;
       audit: AuditEvent;
     }
   | { type: 'grant-disclosure'; disclosure: Disclosure; audit: AuditEvent }
@@ -614,6 +626,37 @@ export function farmReducer(state: FarmState, action: FarmAction): FarmState {
                 : ord,
             ),
           },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'report-disease-case': {
+      const existing = state.extension.diseaseReports ?? structuredClone(SEED_DISEASE_REPORTS);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          diseaseReports: [action.report, ...existing],
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'verify-disease-case': {
+      const existing = state.extension.diseaseReports ?? structuredClone(SEED_DISEASE_REPORTS);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          diseaseReports: existing.map((r) =>
+            r.id === action.reportId
+              ? {
+                  ...r,
+                  verificationStatus: action.status,
+                  verifiedByVet: action.verifiedByVet,
+                  verifiedAt: action.verifiedAt,
+                }
+              : r,
+          ),
         },
         audit: [action.audit, ...state.audit],
       };

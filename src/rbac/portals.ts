@@ -77,6 +77,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         id: 'ai-intelligence',
         label: '3. AI & Poultry Intelligence',
         items: [
+          { id: 'disease-intel', label: 'Disease Intelligence Centre', route: '/disease-intelligence', requiredResource: 'health_records', requiredAction: 'view' },
           { id: 'predict', label: 'Predictions', translationKey: 'predict', route: '/predict', requiredResource: 'production_intelligence', requiredAction: 'view' },
           { id: 'alerts', label: 'Alerts', translationKey: 'alerts', route: '/alerts', requiredResource: 'farm_records', requiredAction: 'view' },
           { id: 'analytics', label: 'Analytics', translationKey: 'analytics', route: '/analytics', requiredResource: 'production_intelligence', requiredAction: 'view' },
@@ -199,6 +200,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         label: 'Veterinary Workspace',
         items: [
           { id: 'vet-home', label: 'Veterinary Dashboard', route: '/portal/veterinary', requiredResource: 'health_records', requiredAction: 'view' },
+          { id: 'vet-disease', label: 'Disease Intelligence Centre', route: '/disease-intelligence', requiredResource: 'health_records', requiredAction: 'view' },
           { id: 'vet-master', label: 'Master Dashboard', route: '/master-dashboard', requiredResource: 'local_voice', requiredAction: 'view' },
           { id: 'vet-farmers', label: 'Assigned Farmers', route: '/portal/veterinary?section=farmers', requiredResource: 'farm_records', requiredAction: 'view' },
           { id: 'vet-health', label: 'Health Records', route: '/portal/veterinary?section=health', requiredResource: 'health_records', requiredAction: 'view' },
@@ -330,6 +332,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         label: 'Sector Oversight',
         items: [
           { id: 'gov-home', label: 'Institutional Dashboard', route: '/portal/government', requiredResource: 'government_portal', requiredAction: 'view' },
+          { id: 'gov-disease', label: 'Disease Surveillance Map', route: '/disease-intelligence', requiredResource: 'government_portal', requiredAction: 'view' },
           { id: 'gov-reports', label: 'Approved Reports', route: '/reports', requiredResource: 'production_intelligence', requiredAction: 'view' },
           { id: 'gov-analytics', label: 'Authorized Aggregate Data', route: '/analytics', requiredResource: 'production_intelligence', requiredAction: 'view' },
           { id: 'partners', label: 'FLOCKORA Connect', route: '/partners', requiredResource: 'partner_directory', requiredAction: 'view' },

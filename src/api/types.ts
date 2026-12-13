@@ -226,6 +226,43 @@ export interface DiseaseSurveillanceZone {
   advisory: string;
 }
 
+export type DiseaseReportStatus =
+  | 'suspected_unverified'
+  | 'vet_verified'
+  | 'lab_confirmed'
+  | 'cleared_false_alarm';
+
+export type DiseaseSymptomCategory =
+  | 'respiratory_distress'
+  | 'digestive_bloody_droppings'
+  | 'neurological_lethargy'
+  | 'mortality_spike'
+  | 'production_drop';
+
+export interface DiseaseReport {
+  id: string;
+  title: string;
+  scope: 'own_farm' | 'regional_shared';
+  locationName: string;
+  district: string;
+  latitude: number;
+  longitude: number;
+  symptomCategory: DiseaseSymptomCategory;
+  observedSigns: string;
+  unusualBehavior: string;
+  mortalityReported: number;
+  affectedBirds: number;
+  signalSources: Array<'Farm Observation' | 'Computer Vision' | 'Coop Sensor' | 'Lab Assay' | 'Veterinary Clinical'>;
+  reporterOrg: string;
+  consentToShareRegional: boolean;
+  verificationStatus: DiseaseReportStatus;
+  verifiedByVet?: string;
+  verifiedAt?: string;
+  warningLevel: 'Low' | 'Watch' | 'Elevated' | 'Critical';
+  radiusKm: number;
+  reportedAt: string;
+}
+
 export interface WeatherReading {
   id: string;
   day: string;
@@ -741,6 +778,7 @@ export interface FarmExtensionState {
   agriCredit?: AgriCreditState;
   marketplace?: MarketplaceState;
   surveillanceZones?: DiseaseSurveillanceZone[];
+  diseaseReports?: DiseaseReport[];
   activeFarmId?: string;
   registeredFarms?: RegisteredFarm[];
   dailyFarmRecords?: DailyFarmRecord[];

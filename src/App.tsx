@@ -35,6 +35,7 @@ const VisionCentrePage = lazy(() => import('./pages/VisionCentrePage').then((mod
 const LocalVoicePage = lazy(() => import('./pages/LocalVoicePage').then((module) => ({ default: module.LocalVoicePage })));
 const HerbalNetworkPage = lazy(() => import('./pages/HerbalNetworkPage').then((module) => ({ default: module.HerbalNetworkPage })));
 const DeveloperPortalPage = lazy(() => import('./pages/DeveloperPortalPage').then((module) => ({ default: module.DeveloperPortalPage })));
+const DiseaseIntelligencePage = lazy(() => import('./pages/DiseaseIntelligencePage').then((module) => ({ default: module.DiseaseIntelligencePage })));
 
 function HomeRouter() {
   const { actor } = useAuth();
@@ -67,6 +68,7 @@ export default function App() {
               <Route path="/houses" element={<ProtectedRoute resource="poultry_houses"><HousesPage /></ProtectedRoute>} />
               <Route path="/eggs" element={<ProtectedRoute resource="egg_ledger"><EggsPage /></ProtectedRoute>} />
               <Route path="/predict" element={<ProtectedRoute resource="production_intelligence"><PredictPage /></ProtectedRoute>} />
+              <Route path="/disease-intelligence" element={<ProtectedRoute resource="local_voice"><DiseaseIntelligencePage /></ProtectedRoute>} />
               <Route path="/alerts" element={<ProtectedRoute resource="farm_records"><AlertsPage /></ProtectedRoute>} />
               <Route path="/farm-geo" element={<ProtectedRoute resource="farm_records"><FarmGeoPage /></ProtectedRoute>} />
               <Route path="/weather" element={<ProtectedRoute resource="farm_records"><WeatherPage /></ProtectedRoute>} />
