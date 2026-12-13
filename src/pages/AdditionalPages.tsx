@@ -27,13 +27,12 @@ import type {
   SensorDevice,
 } from '../api/types';
 import { makeAudit, makeRecordId } from '../utils/records';
-import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
 import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { SEED_AGRI_CREDIT, calculateTrustScore, mintBiologicalCollateralCertificate } from '../finance/agriCredit';
 import { getHuaweiServiceStatuses } from '../cloud/huaweiAdapters';
 import { resolveActiveFarmContext } from '../utils/farmContext';
 import { fetchLiveWeather, readCachedWeather, type LiveWeatherSnapshot } from '../api/weatherClient';
-import { HeroPanel, ValueChainStrip, type ShowcaseTone } from '../components/PagePrimitives';
+import { HeroPanel, type ShowcaseTone } from '../components/PagePrimitives';
 import { BarChartVisual, ClimateBar, RadialGauge, TrendAreaChart } from '../components/VisualCharts';
 import { useFarm } from '../state/FarmProvider';
 
@@ -445,120 +444,7 @@ export function AnalyticsPage() {
   );
 }
 
-const MARKET_INPUT_LISTINGS = [
-  { id: 'input-feed-1', supplier: 'AgriFeed Uganda', category: 'feed_input' as const, title: 'Layer Concentrate Mash (50 kg)', unitPrice: 128000 },
-  { id: 'input-feed-2', supplier: 'AgriFeed Uganda', category: 'feed_input' as const, title: 'Kuroiler Starter Crumbles (50 kg)', unitPrice: 142000 },
-  { id: 'input-chick-1', supplier: 'Victoria Hatcheries Ltd', category: 'day_old_chicks' as const, title: 'Vaccinated Day-Old Kuroiler Chicks (Box of 50)', unitPrice: 175000 },
-];
-
-export function MarketPage() {
-  const { state, dispatch } = useFarm();
-  const { extension, update } = useExtension();
-  const [selectedVoucherId, setSelectedVoucherId] = useState('');
-  const [voucherMsg, setVoucherMsg] = useState('');
-  const inquire = (id: string) => update((current) => ({ ...current, buyers: current.buyers.map((buyer) => buyer.id === id ? { ...buyer, inquiries: buyer.inquiries + 1 } : buyer) }), 'Buyer inquiry simulated', id);
-  const herbalProducts = (extension.herbalNetwork ?? SEED_HERBAL_NETWORK).products.filter((p) => p.approvedForListing);
-  const credit = extension.agriCredit ?? SEED_AGRI_CREDIT;
-  const activeVouchers = credit.vouchers.filter((v) => v.status === 'Active' && v.remainingAmountUgx > 0);
-  const chosenVoucher = activeVouchers.find((v) => v.id === selectedVoucherId) ?? activeVouchers[0];
-
-  const redeemVoucher = (listing: (typeof MARKET_INPUT_LISTINGS)[number]) => {
-    if (!chosenVoucher) {
-      setVoucherMsg('No active Agri-Credit Voucher available. Apply with a Biological Collateral Certificate in Finance first.');
-      return;
-    }
-    if (chosenVoucher.remainingAmountUgx < listing.unitPrice) {
-      setVoucherMsg(`Voucher balance (UGX ${chosenVoucher.remainingAmountUgx.toLocaleString()}) is below UGX ${listing.unitPrice.toLocaleString()}.`);
-      return;
-    }
-    dispatch({
-      type: 'redeem-agri-voucher',
-      voucherId: chosenVoucher.id,
-      redemption: {
-        id: makeRecordId('red'),
-        voucherId: chosenVoucher.id,
-        supplierName: listing.supplier,
-        itemTitle: listing.title,
-        amountUgx: listing.unitPrice,
-        redeemedAt: new Date().toLocaleString(),
-      },
-      audit: makeAudit('Closed-loop Agri-Credit voucher redeemed', `${chosenVoucher.id} · ${listing.title} · UGX ${listing.unitPrice.toLocaleString()}`),
-    });
-    setVoucherMsg(`Redeemed UGX ${listing.unitPrice.toLocaleString()} from ${chosenVoucher.id} with ${listing.supplier} (closed-loop input fulfillment).`);
-  };
-
-  const inquireHerbal = (id: string) => update((current) => {
-    const net = current.herbalNetwork ?? SEED_HERBAL_NETWORK;
-    return {
-      ...current,
-      herbalNetwork: {
-        ...net,
-        products: net.products.map((p) => (p.id === id ? { ...p, inquiries: p.inquiries + 1 } : p)),
-      },
-    };
-  }, 'Herbal product inquiry simulated', id);
-
-  return (
-    <PageFrame eyebrow="Farm services" title="Poultry market, buyers & closed-loop Agri-Credit inputs" description="Review buyer listings, approved herbal products, and redeem closed-loop Agri-Credit vouchers with verified input suppliers.">
-      <Notice>Prices are indicative sample listings only. Closed-loop Agri-Credit vouchers can only be redeemed for verified farm inputs (feed, vaccines, chicks) and never converted to cash.</Notice>
-      <div className="buyer-grid">{extension.buyers.map((buyer) => <Card className="buyer-card" key={buyer.id}><div className="row-title"><strong>{buyer.name}</strong><Badge appearance="tint">{buyer.region}</Badge></div><p>{buyer.demand}</p><div className="buyer-price">UGX {buyer.indicativePrice.toLocaleString()} <small>/ {buyer.unit}</small></div><Text>{buyer.product}</Text><Button appearance="primary" onClick={() => inquire(buyer.id)}>Simulate inquiry{buyer.inquiries ? ` · ${buyer.inquiries}` : ''}</Button></Card>)}</div>
-      <Panel title="Feed, Vaccine & Hatchery Inputs (Closed-Loop Agri-Credit Redemption)">
-        {voucherMsg ? <div className="inline-success" role="status">{voucherMsg}</div> : null}
-        {activeVouchers.length > 0 ? (
-          <div className="expanded-form" style={{ marginBottom: 10 }}>
-            <label>Active Agri-Credit Voucher
-              <Select value={chosenVoucher?.id ?? ''} onChange={(_, d) => setSelectedVoucherId(d.value)}>
-                {activeVouchers.map((v) => <option key={v.id} value={v.id}>{v.id} · Remaining UGX {v.remainingAmountUgx.toLocaleString()} ({v.issuerInstitution})</option>)}
-              </Select>
-            </label>
-          </div>
-        ) : <EmptyNote>No active Digital Agri-Credit Vouchers yet (issued upon Financial Institution approval in Finance / Financial Portal).</EmptyNote>}
-        <div className="buyer-grid">
-          {MARKET_INPUT_LISTINGS.map((item) => (
-            <Card className="buyer-card" key={item.id}>
-              <div className="row-title"><strong>{item.title}</strong><Badge appearance="tint">{item.supplier}</Badge></div>
-              <div className="buyer-price">UGX {item.unitPrice.toLocaleString()}</div>
-              <Button appearance="primary" disabled={!chosenVoucher || chosenVoucher.remainingAmountUgx < item.unitPrice} onClick={() => redeemVoucher(item)}>
-                Redeem with Agri-Credit Voucher
-              </Button>
-            </Card>
-          ))}
-        </div>
-        {credit.redemptions.length > 0 ? (
-          <div className="expanded-list" style={{ marginTop: 10 }}>
-            {credit.redemptions.map((r) => (
-              <div className="expanded-list-item" key={r.id}>
-                <strong>{r.itemTitle} · {r.supplierName}</strong>
-                <span>Voucher {r.voucherId} · UGX {r.amountUgx.toLocaleString()} · {r.redeemedAt}</span>
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </Panel>
-      <Panel title="Approved Herbal Marketplace Products">
-        {herbalProducts.length === 0 ? (
-          <EmptyNote>No approved herbal products are currently listed.</EmptyNote>
-        ) : (
-          <div className="buyer-grid">
-            {herbalProducts.map((prod) => (
-              <Card className="buyer-card" key={prod.id}>
-                <div className="row-title"><strong>{prod.name}</strong><Badge appearance="tint" color="success">{prod.regulatoryStatus}</Badge></div>
-                <Text>Supplier: {prod.supplier} · Batch: {prod.batchCode}</Text>
-                <Text>Source: {prod.source} · {prod.processingMethod}</Text>
-                <div className="buyer-price">UGX {prod.unitPrice.toLocaleString()} <small>/ {prod.unit}</small></div>
-                <Button appearance="secondary" onClick={() => inquireHerbal(prod.id)}>
-                  Record local product inquiry{prod.inquiries ? ` · ${prod.inquiries}` : ''}
-                </Button>
-              </Card>
-            ))}
-          </div>
-        )}
-      </Panel>
-      <Text className="muted-copy">Only reviewed and approved herbal products appear here. Buyer inquiries update a local counter for {state.settings.farmName}; credit approvals remain independent.</Text>
-      <ValueChainStrip />
-    </PageFrame>
-  );
-}
+export { MarketPage } from './MarketPage';
 
 export function KnowledgePage() {
   const { extension, update } = useExtension();

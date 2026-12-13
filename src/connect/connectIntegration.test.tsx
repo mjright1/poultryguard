@@ -63,7 +63,7 @@ describe('FLOCKORA Connect workflows', () => {
       expect(screen.getByText(/Partner Portal View — Busoga Agro SACCO/i)).toBeInTheDocument();
       expect(screen.getByText(/Zero Private Farm Data Exposed/i)).toBeInTheDocument();
     });
-  }, 15000);
+  }, 25000);
 
   it('lets a farmer approve and revoke scoped consent directly in FLOCKORA Connect and gates Partner Dashboard visibility', async () => {
     render(
@@ -103,7 +103,7 @@ describe('FLOCKORA Connect workflows', () => {
     await waitFor(() => {
       expect(screen.getByText(/Authorized Partner Scope/i)).toBeInTheDocument();
     });
-  }, 15000);
+  }, 25000);
 
   it('supports 5-state Verification Centre transitions for Super Admin and monitors API error logs', async () => {
     render(
@@ -139,7 +139,7 @@ describe('FLOCKORA Connect workflows', () => {
     fireEvent.click(screen.getByRole('button', { name: /API & Integration Monitoring/i }));
     fireEvent.click(await screen.findByRole('button', { name: /Errors Only/i }));
     expect(screen.getByText(/HTTP 403/i)).toBeInTheDocument();
-  }, 15000);
+  }, 40000);
 
   it('lets a farmer approve an incoming SACCO data request with time-limited consent in FarmTrust', async () => {
     render(

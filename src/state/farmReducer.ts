@@ -25,6 +25,9 @@ import type {
   InstitutionIntegrationStatus,
   InstitutionVerificationStatus,
   LocalUser,
+  MarketplaceListing,
+  MarketplaceOrder,
+  MarketplaceOrderStatus,
   PartnerRequest,
   RegisteredFarm,
   SyncItem,
@@ -34,6 +37,7 @@ import type {
 import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
 import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { SEED_AGRI_CREDIT } from '../finance/agriCredit';
+import { SEED_MARKETPLACE_STATE } from '../market/marketSeed';
 
 export type FarmAction =
   | { type: 'add-flock'; flock: Flock }
@@ -63,6 +67,21 @@ export type FarmAction =
   | { type: 'submit-agri-credit-application'; application: AgriCreditApplication; audit: AuditEvent }
   | { type: 'decide-agri-credit-application'; applicationId: string; decision: 'Approved' | 'Rejected'; decidedBy: string; decidedAt: string; voucher?: AgriCreditVoucher; audit: AuditEvent }
   | { type: 'redeem-agri-voucher'; voucherId: string; redemption: VoucherRedemption; audit: AuditEvent }
+  | { type: 'add-market-listing'; listing: MarketplaceListing; audit: AuditEvent }
+  | {
+      type: 'place-market-order';
+      order: MarketplaceOrder;
+      voucherRedemption?: VoucherRedemption;
+      audit: AuditEvent;
+    }
+  | {
+      type: 'update-market-order-status';
+      orderId: string;
+      status: MarketplaceOrderStatus;
+      logisticsPartner?: string;
+      updatedAt: string;
+      audit: AuditEvent;
+    }
   | { type: 'grant-disclosure'; disclosure: Disclosure; audit: AuditEvent }
   | { type: 'revoke-disclosure'; disclosureId: string; audit: AuditEvent }
   | { type: 'add-audit'; audit: AuditEvent }
@@ -510,6 +529,90 @@ export function farmReducer(state: FarmState, action: FarmAction): FarmState {
                 : v,
             ),
             redemptions: [action.redemption, ...credit.redemptions],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'add-market-listing': {
+      const mkt = state.extension.marketplace ?? structuredClone(SEED_MARKETPLACE_STATE);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          marketplace: {
+            ...mkt,
+            listings: [action.listing, ...mkt.listings],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'place-market-order': {
+      const mkt = state.extension.marketplace ?? structuredClone(SEED_MARKETPLACE_STATE);
+      let nextAgriCredit = state.extension.agriCredit;
+      if (action.voucherRedemption && action.order.voucherId) {
+        const credit = state.extension.agriCredit ?? structuredClone(SEED_AGRI_CREDIT);
+        const targetVoucher = credit.vouchers.find((v) => v.id === action.order.voucherId);
+        if (
+          !targetVoucher ||
+          targetVoucher.remainingAmountUgx < action.voucherRedemption.amountUgx ||
+          action.voucherRedemption.amountUgx <= 0
+        ) {
+          return state;
+        }
+        nextAgriCredit = {
+          ...credit,
+          vouchers: credit.vouchers.map((v) => {
+            if (v.id !== action.order.voucherId) return v;
+            const nextRemaining = v.remainingAmountUgx - action.voucherRedemption!.amountUgx;
+            return {
+              ...v,
+              remainingAmountUgx: nextRemaining,
+              status: nextRemaining === 0 ? 'Redeemed' : 'Active',
+            };
+          }),
+          redemptions: [action.voucherRedemption, ...credit.redemptions],
+        };
+      }
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          ...(nextAgriCredit ? { agriCredit: nextAgriCredit } : {}),
+          marketplace: {
+            listings: mkt.listings.map((item) =>
+              item.id === action.order.listingId
+                ? {
+                    ...item,
+                    quantityAvailable: Math.max(0, item.quantityAvailable - action.order.quantity),
+                  }
+                : item,
+            ),
+            orders: [action.order, ...mkt.orders],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'update-market-order-status': {
+      const mkt = state.extension.marketplace ?? structuredClone(SEED_MARKETPLACE_STATE);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          marketplace: {
+            ...mkt,
+            orders: mkt.orders.map((ord) =>
+              ord.id === action.orderId
+                ? {
+                    ...ord,
+                    status: action.status,
+                    logisticsPartner: action.logisticsPartner ?? ord.logisticsPartner,
+                    updatedAt: action.updatedAt,
+                  }
+                : ord,
+            ),
           },
         },
         audit: [action.audit, ...state.audit],

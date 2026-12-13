@@ -628,6 +628,74 @@ export interface AgriCreditState {
   redemptions: VoucherRedemption[];
 }
 
+export type MarketplaceCategory =
+  | 'poultry_products'
+  | 'hatchery_chicks'
+  | 'feed_inputs'
+  | 'herbal_products'
+  | 'veterinary_services';
+
+export type MarketplaceOrderStatus =
+  | 'Pending confirmation'
+  | 'Confirmed by seller'
+  | 'Dispatched / In transit'
+  | 'Delivered';
+
+export interface MarketplaceListing {
+  id: string;
+  category: MarketplaceCategory;
+  sellerRole:
+    | 'farmer'
+    | 'hatchery_operator'
+    | 'feed_input_supplier'
+    | 'herbal_team_member'
+    | 'veterinary_professional';
+  sellerName: string;
+  farmOrOrgId?: string;
+  region: string;
+  title: string;
+  breedOrSpec: string;
+  quantityAvailable: number;
+  unit: string;
+  unitPriceUgx: number;
+  images: string[];
+  description: string;
+  traceability: {
+    originLocation: string;
+    batchOrFlockRef: string;
+    productionDate: string;
+    inspectionNote: string;
+    verifiedOrigin: boolean;
+  };
+  supportsAgriCreditVoucher?: boolean;
+  voucherCategory?: 'feed_input' | 'day_old_chicks';
+  createdAt: string;
+}
+
+export interface MarketplaceOrder {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  category: MarketplaceCategory;
+  sellerName: string;
+  buyerName: string;
+  quantity: number;
+  unit: string;
+  totalAmountUgx: number;
+  paymentMethod: 'Cash / Mobile Money (Simulated)' | 'Closed-Loop Agri-Credit Voucher';
+  voucherId?: string;
+  logisticsPartner: string;
+  deliveryDestination: string;
+  status: MarketplaceOrderStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MarketplaceState {
+  listings: MarketplaceListing[];
+  orders: MarketplaceOrder[];
+}
+
 export interface FarmExtensionState {
   houses: HousingRecord[];
   alerts: FarmAlert[];
@@ -645,6 +713,7 @@ export interface FarmExtensionState {
   herbalNetwork?: HerbalNetworkState;
   connect?: ConnectState;
   agriCredit?: AgriCreditState;
+  marketplace?: MarketplaceState;
   activeFarmId?: string;
   registeredFarms?: RegisteredFarm[];
   dailyFarmRecords?: DailyFarmRecord[];
