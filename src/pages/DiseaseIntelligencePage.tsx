@@ -406,7 +406,14 @@ export function DiseaseIntelligencePage() {
                   <g>
                     <circle cx={farmPt.x} cy={farmPt.y} r={14} fill="rgba(34,197,94,0.28)" stroke="#4ade80" strokeWidth={2} />
                     <circle cx={farmPt.x} cy={farmPt.y} r={7} fill="#22c55e" stroke="#ffffff" strokeWidth={2} />
-                    <text x={farmPt.x} y={farmPt.y + 22} textAnchor="middle" fill="#bbf7d0" fontSize="11" fontWeight="700">
+                    <text
+                      x={farmPt.x + 16}
+                      y={farmPt.y + 4}
+                      textAnchor="start"
+                      fill="#bbf7d0"
+                      fontSize="11"
+                      fontWeight="700"
+                    >
                       {farmCtx.activeFarmName} (Your Farm)
                     </text>
                   </g>
@@ -414,7 +421,7 @@ export function DiseaseIntelligencePage() {
               })()}
 
               {/* Disease Report Markers & Risk Buffers */}
-              {visibleReports.map((rep, idx) => {
+              {visibleReports.map((rep) => {
                 const pt = project(rep.latitude, rep.longitude);
                 const radPx = Math.max(20, Math.min(125, (rep.radiusKm / 111 / spanDeg) * 520));
                 const isConfirmed = rep.verificationStatus === 'vet_verified' || rep.verificationStatus === 'lab_confirmed';
@@ -426,8 +433,10 @@ export function DiseaseIntelligencePage() {
                     ? 'rgba(239, 68, 68, 0.25)'
                     : 'rgba(245, 158, 11, 0.22)';
                 const isSelected = selectedReport?.id === rep.id;
-                const clampedX = Math.max(270, Math.min(735, pt.x));
-                const dy = idx % 2 === 0 ? -12 : 16;
+                const clampedX = Math.max(290, Math.min(735, pt.x));
+                const dy = rep.scope === 'own_farm' ? -18 : rep.latitude < farmOriginLat ? 24 : 18;
+                const textAnchor =
+                  clampedX > 620 ? 'end' : clampedX < 360 ? 'start' : 'middle';
 
                 return (
                   <g key={rep.id} style={{ cursor: 'pointer' }} onClick={() => setSelectedReportId(rep.id)}>
@@ -451,7 +460,7 @@ export function DiseaseIntelligencePage() {
                     <text
                       x={clampedX}
                       y={Math.max(24, Math.min(430, pt.y + dy))}
-                      textAnchor={clampedX > 620 ? 'end' : 'middle'}
+                      textAnchor={textAnchor}
                       fill="#ffffff"
                       fontSize="11"
                       fontWeight="700"
@@ -593,7 +602,11 @@ export function DiseaseIntelligencePage() {
                       </TableCell>
                       <TableCell><strong>{dist} km {brg}</strong></TableCell>
                       <TableCell><Badge appearance="tint" color={warningColor(rep.warningLevel)}>{rep.warningLevel}</Badge></TableCell>
-                      <TableCell><Badge appearance="filled" color={badge.color}>{badge.label}</Badge></TableCell>
+                      <TableCell>
+                        <Badge appearance="filled" color={badge.color} style={{ whiteSpace: 'nowrap' }}>
+                          {badge.label}
+                        </Badge>
+                      </TableCell>
                       <TableCell>
                         <Button size="small" appearance="outline" onClick={() => setSelectedReportId(rep.id)}>
                           Inspect Actions
