@@ -570,11 +570,12 @@ export function FarmGeoPage() {
                         ? '#f97316'
                         : '#eab308';
                   const labelY = Math.max(18, pt.y - radPx - 6);
-                  const anchorEnd = pt.x < 320 ? 'start' : pt.x > 640 ? 'end' : 'middle';
+                  const clampedX = Math.max(310, Math.min(765, pt.x));
+                  const anchorEnd = clampedX <= 420 ? 'start' : clampedX > 640 ? 'end' : 'middle';
                   return (
                     <g key={zone.id}>
                       <circle cx={pt.x} cy={pt.y} r={radPx} fill={fill} stroke={stroke} strokeWidth={2} strokeDasharray="6 4" />
-                      <text x={Math.max(245, Math.min(765, pt.x))} y={labelY} textAnchor={anchorEnd} fill="#fef08a" fontSize="11" fontWeight="700">
+                      <text x={clampedX} y={labelY} textAnchor={anchorEnd} fill="#fef08a" fontSize="11" fontWeight="700">
                         {zone.title} ({zone.radiusKm} km)
                       </text>
                     </g>
@@ -642,10 +643,10 @@ export function FarmGeoPage() {
                     const isSelected = loc.id === selected?.id;
                     const labelOffset =
                       loc.type === 'Farm'
-                        ? { dx: 0, dy: -16, anchor: 'middle' as const }
+                        ? { dx: 0, dy: -22, anchor: 'middle' as const }
                         : idx % 2 === 1
-                          ? { dx: 14, dy: -4, anchor: 'start' as const }
-                          : { dx: -14, dy: 14, anchor: 'end' as const };
+                          ? { dx: 16, dy: 12, anchor: 'start' as const }
+                          : { dx: -16, dy: 18, anchor: 'end' as const };
                     return (
                       <g key={loc.id} style={{ cursor: 'pointer' }} onClick={() => chooseLocation(loc.id)}>
                         <circle

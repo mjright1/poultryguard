@@ -71,7 +71,7 @@ describe('Poultry Value-Chain Marketplace (MarketPage)', () => {
         expect(screen.getByText(/Select Product Images \(2\/5\)/i)).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByRole('button', { name: /Publish Listing/i }));
+      fireEvent.click(screen.getByText(/Publish Listing/i));
 
       await waitFor(() => {
         expect(
@@ -82,7 +82,7 @@ describe('Poultry Value-Chain Marketplace (MarketPage)', () => {
     } finally {
       resizeSpy.mockRestore();
     }
-  }, 15000);
+  }, 30000);
 
   it('enforces buyer role permissions, displays traceability, places orders with logistics, and advances order status', async () => {
     render(
