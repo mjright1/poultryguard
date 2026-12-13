@@ -651,7 +651,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <FluentProvider theme={resolvedTheme} className={isDark ? 'app app--dark' : 'app'}>
+    <FluentProvider theme={resolvedTheme}>
+      <div className={isDark ? 'app app--dark' : 'app'}>
       <MotionConfig reducedMotion="user">
         <div className="app-frame">
           <HeaderBar
@@ -728,6 +729,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <DataStateSwitcher />
         </div>
       </MotionConfig>
+      </div>
     </FluentProvider>
   );
 }

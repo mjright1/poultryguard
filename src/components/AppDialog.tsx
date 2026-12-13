@@ -48,8 +48,10 @@ export function AppDialog({
           >
             {title}
           </DialogTitle>
-          {description ? <DialogContent>{description}</DialogContent> : null}
-          <DialogContent>{children}</DialogContent>
+          <DialogContent>
+            {description ? <p style={{ margin: '0 0 12px', color: '#475569', fontSize: 13.5 }}>{description}</p> : null}
+            {children}
+          </DialogContent>
           <DialogActions>
             {actions ?? (
               <>
