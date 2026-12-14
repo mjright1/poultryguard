@@ -966,6 +966,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
           return { ok: false, message: cloudRes.data?.message || 'Registration failed.' };
         }
         const registeredUser = cloudRes.data.user;
+        const autoActivated = registeredUser.status === 'active';
+        if (autoActivated && cloudRes.data.token) {
+          setStoredCloudToken(cloudRes.data.token);
+        }
         setCloudSyncStatus((prev) => ({
           ...prev,
           checked: true,
@@ -975,21 +979,32 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }));
         setRbacState((prev) => ({
           ...prev,
+          currentUserId: autoActivated ? registeredUser.userId : prev.currentUserId,
           users: [registeredUser, ...prev.users.filter((u) => u.email.toLowerCase() !== registeredUser.email.toLowerCase())],
           securityAudit: appendAudit(
             prev.securityAudit,
-            actor,
-            'Cloud registration submitted (pending approval)',
+            autoActivated ? toActorSession(registeredUser) : actor,
+            autoActivated
+              ? 'Farmer self-registration auto-activated'
+              : 'Cloud registration submitted (pending approval)',
             'rbac_users_roles',
-            'info',
-            `${fullName} (${email}) requested role ${ROLE_DEFINITIONS[input.requestedRoleId].name}.`,
+            autoActivated ? 'allow' : 'info',
+            autoActivated
+              ? `${fullName} (${email}) activated immediately as Farmer.`
+              : `${fullName} (${email}) requested role ${ROLE_DEFINITIONS[input.requestedRoleId].name}.`,
           ),
         }));
+        if (autoActivated && cloudRes.data.token) {
+          void refreshCloudDirectory(cloudRes.data.token);
+        }
         return {
           ok: true,
           message:
             cloudRes.data.message ||
-            'Registration saved to FLOCKORA Cloud. An Administrator must approve your role before portal access is enabled across devices.',
+            (autoActivated
+              ? 'Farmer account created and activated! Welcome to FLOCKORA.'
+              : 'Registration saved to FLOCKORA Cloud. An Administrator must approve your role before portal access is enabled across devices.'),
+          homeRoute: autoActivated ? getPortalForRole(registeredUser.activeRoleId).homeRoute : undefined,
         };
       }
 
@@ -1002,38 +1017,50 @@ export function AuthProvider({ children }: PropsWithChildren) {
         const digest = await computeSha256Hex(`${salt}:${input.password}`);
         passwordHash = `${salt}:${digest}`;
       }
+      const isFarmerSelfRegistration = input.requestedRoleId === 'farmer';
       const newUser: DirectoryUser = {
         userId: makeRecordId('user'),
         fullName,
         email,
         passwordHash,
-        status: 'pending_approval',
-        approvedRoleIds: [],
+        status: isFarmerSelfRegistration ? 'active' : 'pending_approval',
+        approvedRoleIds: isFarmerSelfRegistration ? ['farmer'] : [],
         requestedRoleId: input.requestedRoleId,
         activeRoleId: input.requestedRoleId,
         organizationName: input.organizationName?.trim() || undefined,
         avatarDataUrl: input.avatarDataUrl,
         country: input.country,
         preferredLanguage: input.preferredLanguage,
-        ownedFarmIds: [],
-        assignedFarmIds: [],
+        ownedFarmIds: isFarmerSelfRegistration ? ['farm-kawempe-1'] : [],
+        assignedFarmIds: isFarmerSelfRegistration ? ['farm-kawempe-1'] : [],
         createdAt: new Date().toISOString().slice(0, 10),
       };
       setRbacState((prev) => ({
         ...prev,
+        currentUserId: isFarmerSelfRegistration ? newUser.userId : prev.currentUserId,
         users: [newUser, ...prev.users],
         securityAudit: appendAudit(
           prev.securityAudit,
-          actor,
-          'Registration submitted (pending approval)',
+          isFarmerSelfRegistration ? toActorSession(newUser) : actor,
+          isFarmerSelfRegistration
+            ? 'Farmer self-registration auto-activated'
+            : 'Registration submitted (pending approval)',
           'rbac_users_roles',
-          'info',
-          `${fullName} (${email}) requested role ${ROLE_DEFINITIONS[input.requestedRoleId].name}.`,
+          isFarmerSelfRegistration ? 'allow' : 'info',
+          isFarmerSelfRegistration
+            ? `${fullName} (${email}) activated immediately as Farmer.`
+            : `${fullName} (${email}) requested role ${ROLE_DEFINITIONS[input.requestedRoleId].name}.`,
         ),
       }));
-      return { ok: true, message: 'Registration submitted. An Administrator must approve your role before portal access is enabled.' };
+      return {
+        ok: true,
+        message: isFarmerSelfRegistration
+          ? 'Farmer account created and activated immediately. Welcome to FLOCKORA!'
+          : 'Registration submitted. An Administrator must approve your role before portal access is enabled.',
+        homeRoute: isFarmerSelfRegistration ? getPortalForRole('farmer').homeRoute : undefined,
+      };
     },
-    [rbacState.users, actor, appendAudit],
+    [rbacState.users, actor, appendAudit, refreshCloudDirectory],
   );
 
   const approveUserAccount = useCallback(

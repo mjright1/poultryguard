@@ -180,36 +180,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return;
       }
 
+      const isFarmerSelfRegistration = requestedRoleId === 'farmer';
       const newUser: CloudDirectoryUser = {
         userId: `user-${crypto.randomUUID().slice(0, 8)}`,
         fullName,
         email,
         passwordHash: password ? hashPasswordServer(password) : undefined,
-        status: 'pending_approval',
-        approvedRoleIds: [],
+        status: isFarmerSelfRegistration ? 'active' : 'pending_approval',
+        approvedRoleIds: isFarmerSelfRegistration ? ['farmer'] : [],
         requestedRoleId,
         activeRoleId: requestedRoleId,
         organizationName: organizationName || undefined,
         avatarDataUrl,
         country,
         preferredLanguage,
-        ownedFarmIds: [],
-        assignedFarmIds: [],
+        ownedFarmIds: isFarmerSelfRegistration ? ['farm-kawempe-1'] : [],
+        assignedFarmIds: isFarmerSelfRegistration ? ['farm-kawempe-1'] : [],
         createdAt: new Date().toISOString().slice(0, 10),
       };
 
       snapshot.users.unshift(newUser);
       snapshot.securityAudit.unshift(
-        serverAuditEntry(actor, 'Cloud registration submitted (pending approval)', 'rbac_users_roles', 'info', `${fullName} (${email}) requested role ${requestedRoleId}.`),
+        serverAuditEntry(
+          actor,
+          isFarmerSelfRegistration
+            ? 'Farmer self-registration auto-activated'
+            : 'Cloud registration submitted (pending approval)',
+          'rbac_users_roles',
+          isFarmerSelfRegistration ? 'allow' : 'info',
+          isFarmerSelfRegistration
+            ? `${fullName} (${email}) activated immediately as Farmer.`
+            : `${fullName} (${email}) requested role ${requestedRoleId}.`,
+        ),
       );
       snapshot.securityAudit = snapshot.securityAudit.slice(0, 120);
       await saveRbacSnapshot(snapshot);
 
+      const token = isFarmerSelfRegistration ? await signSessionToken(newUser) : undefined;
       res.status(201).json({
         ok: true,
         ...storageInfo,
+        token,
         user: sanitizeUser(newUser),
-        message: 'Registration saved to FLOCKORA Cloud Directory. An Administrator must approve your role before portal access is enabled across devices.',
+        message: isFarmerSelfRegistration
+          ? 'Farmer account created and activated! You can now sign in from any device.'
+          : 'Registration saved to FLOCKORA Cloud Directory. An Administrator must approve this organization/entity role before portal access is enabled across devices.',
       });
       return;
     }

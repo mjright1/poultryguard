@@ -20,6 +20,7 @@ function renderAppRoute(initialPath: string) {
           <FarmProvider>
             <Routes>
               <Route path="/auth" element={<AuthPage />} />
+              <Route path="/" element={<div>Farmer Workspace Home</div>} />
               <Route path="/admin" element={<ProtectedRoute resource="rbac_users_roles"><AdminPortalPage /></ProtectedRoute>} />
               <Route path="/portal/developer" element={<ProtectedRoute resource="developer_integrations"><PortalWorkspacePage portalId="developer" /></ProtectedRoute>} />
               <Route path="/portal/herbal" element={<ProtectedRoute resource="herbal_knowledge"><PortalWorkspacePage portalId="herbal_team" /></ProtectedRoute>} />
@@ -54,8 +55,33 @@ describe('RBAC route enforcement and portal workflows', () => {
     expect(screen.getByText(/403 · Access Restricted/i)).toBeInTheDocument();
   });
 
-  it('creates new registrations as pending_approval and allows Admin to approve them', async () => {
+  it('auto-activates self-registered Farmers without admin approval', async () => {
     renderAppRoute('/auth');
+
+    fireEvent.change(screen.getByPlaceholderText('e.g. Sarah Namazzi'), { target: { value: 'Kato Farmer' } });
+    fireEvent.change(screen.getByPlaceholderText('name@organization.org'), { target: { value: 'kato@farmer.ug' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Farmer Account/i }));
+
+    // Farmer is activated and navigated straight into the Farmer workspace (no approval wait)
+    await waitFor(() => {
+      expect(screen.getByText('Farmer Workspace Home')).toBeInTheDocument();
+    });
+    const stored = JSON.parse(memoryStorage.get('flockora-rbac-v1') ?? '{}') as {
+      currentUserId?: string;
+      users?: Array<{ userId: string; email: string; status: string; approvedRoleIds: string[] }>;
+    };
+    const kato = stored.users?.find((u) => u.email === 'kato@farmer.ug');
+    expect(kato?.status).toBe('active');
+    expect(kato?.approvedRoleIds).toEqual(['farmer']);
+    expect(stored.currentUserId).toBe(kato?.userId);
+  });
+
+  it('creates non-farmer entity registrations as pending_approval and allows Admin to approve them', async () => {
+    renderAppRoute('/auth');
+
+    // Select a non-farmer entity role (Veterinary Professional)
+    fireEvent.click(screen.getByRole('combobox', { name: /Requested role/i }));
+    fireEvent.click(await screen.findByRole('option', { name: /Veterinary Professional/i }));
 
     fireEvent.change(screen.getByPlaceholderText('e.g. Sarah Namazzi'), { target: { value: 'Dr. Grace Ouma' } });
     fireEvent.change(screen.getByPlaceholderText('name@organization.org'), { target: { value: 'ouma@vetclinic.org' } });

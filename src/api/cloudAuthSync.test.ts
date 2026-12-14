@@ -43,9 +43,9 @@ describe('Cross-Device Vercel Auth & Workspace Sync API (/api/auth + /api/farm-s
     g.__flockoraKv?.clear();
   });
 
-  it('supports registering on Gadget A, Admin approving on Gadget B, and signing in on Gadget B with synced farm state', async () => {
-    // 1. Gadget A registers a new farmer account
-    const reg = await invokeHandler(authHandler, {
+  it('auto-activates Farmers immediately across devices while keeping non-farmer entities pending Admin approval', async () => {
+    // 1. Gadget A registers a Farmer -> active immediately, no Admin approval needed
+    const farmerReg = await invokeHandler(authHandler, {
       method: 'POST',
       query: { action: 'register' },
       body: {
@@ -58,17 +58,43 @@ describe('Cross-Device Vercel Auth & Workspace Sync API (/api/auth + /api/farm-s
         preferredLanguage: 'lg',
       },
     });
-    expect(reg.statusCode).toBe(201);
-    expect(reg.body.ok).toBe(true);
-    const createdUser = reg.body.user as Record<string, unknown>;
-    expect(createdUser.status).toBe('pending_approval');
-    expect(createdUser.passwordHash).toBeUndefined();
+    expect(farmerReg.statusCode).toBe(201);
+    expect(farmerReg.body.ok).toBe(true);
+    const createdFarmer = farmerReg.body.user as Record<string, unknown>;
+    expect(createdFarmer.status).toBe('active');
+    expect(createdFarmer.approvedRoleIds).toEqual(['farmer']);
+    expect(createdFarmer.passwordHash).toBeUndefined();
 
-    // 2. Trying to log in on Gadget B before approval explains status truthfully
-    const preLogin = await invokeHandler(authHandler, {
+    // Gadget B signs in directly as Annet with zero admin approval wait
+    const farmerLoginB = await invokeHandler(authHandler, {
       method: 'POST',
       query: { action: 'login' },
       body: { email: 'annet@masakafarm.ug', password: 'PoultryStrong2026' },
+    });
+    expect(farmerLoginB.statusCode).toBe(200);
+    const annetToken = String(farmerLoginB.body.token);
+
+    // 2. Non-farmer entity (e.g. veterinary_professional) MUST stay pending_approval until Admin approves
+    const vetReg = await invokeHandler(authHandler, {
+      method: 'POST',
+      query: { action: 'register' },
+      body: {
+        fullName: 'Dr. Paul Kato',
+        email: 'kato@kampalavet.ug',
+        password: 'VetStrong2026',
+        requestedRoleId: 'veterinary_professional',
+        organizationName: 'Kampala Central Vet',
+      },
+    });
+    expect(vetReg.statusCode).toBe(201);
+    const createdVet = vetReg.body.user as Record<string, unknown>;
+    expect(createdVet.status).toBe('pending_approval');
+
+    // Trying to log in on Gadget B before approval explains status truthfully
+    const preLogin = await invokeHandler(authHandler, {
+      method: 'POST',
+      query: { action: 'login' },
+      body: { email: 'kato@kampalavet.ug', password: 'VetStrong2026' },
     });
     expect(preLogin.statusCode).toBe(403);
     expect(String(preLogin.body.message)).toMatch(/pending approval/i);
@@ -90,30 +116,29 @@ describe('Cross-Device Vercel Auth & Workspace Sync API (/api/auth + /api/farm-s
     expect(dir.statusCode).toBe(200);
     const dirUsers = dir.body.users as Array<Record<string, unknown>>;
     expect(dirUsers.some((u) => u.email === 'annet@masakafarm.ug')).toBe(true);
+    expect(dirUsers.some((u) => u.email === 'kato@kampalavet.ug')).toBe(true);
 
-    // 4. Platform Admin approves Annet
+    // 4. Platform Admin approves Dr. Paul Kato
     const approve = await invokeHandler(authHandler, {
       method: 'POST',
       query: { action: 'admin-approve' },
       headers: { authorization: `Bearer ${adminToken}` },
-      body: { targetUserId: createdUser.userId, roleId: 'farmer' },
+      body: { targetUserId: createdVet.userId, roleId: 'veterinary_professional' },
     });
     expect(approve.statusCode).toBe(200);
 
-    // 5. Gadget B (separate device) logs in as Annet with password
+    // 5. Gadget B (separate device) logs in as Dr. Paul Kato with password
     const loginB = await invokeHandler(authHandler, {
       method: 'POST',
       query: { action: 'login' },
-      body: { email: 'annet@masakafarm.ug', password: 'PoultryStrong2026' },
+      body: { email: 'kato@kampalavet.ug', password: 'VetStrong2026' },
     });
     expect(loginB.statusCode).toBe(200);
     expect(loginB.body.ok).toBe(true);
     const userB = loginB.body.user as Record<string, unknown>;
-    expect(userB.fullName).toBe('Annet Namukasa');
-    expect(userB.preferredLanguage).toBe('lg');
-    const annetToken = String(loginB.body.token);
+    expect(userB.fullName).toBe('Dr. Paul Kato');
 
-    // 6. Save farm workspace snapshot from Gadget A token, retrieve from Gadget B
+    // 6. Save farm workspace snapshot from Annet's Gadget A token, retrieve cleanly
     const pushState = await invokeHandler(farmStateHandler, {
       method: 'POST',
       headers: { authorization: `Bearer ${annetToken}` },

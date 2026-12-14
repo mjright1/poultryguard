@@ -161,6 +161,9 @@ export function AuthPage() {
       setConfirmPassword('');
       setOrganizationName('');
       setAvatarPreview(undefined);
+      if (result.homeRoute) {
+        navigate(result.homeRoute);
+      }
     }
   };
 
@@ -333,7 +336,7 @@ export function AuthPage() {
             <form className="page-form" style={{ marginTop: 14 }} onSubmit={(e) => void handleRegister(e)}>
               <CardHeader
                 header={<SectionHeading title="Create Stakeholder Account" icon={<PersonAddRegular />} />}
-                description="Upload your photo, choose your country to reveal local languages, and submit for approval."
+                description="Farmers activate immediately across devices. Other stakeholder entities require Administrator approval."
               />
 
               {/* Profile Photo Picker */}
@@ -441,9 +444,14 @@ export function AuthPage() {
               <Field
                 label="Requested role"
                 required
-                hint="Platform Super Administrator cannot be requested via self-registration."
+                hint={
+                  requestedRoleId === 'farmer'
+                    ? 'Farmer accounts activate immediately with no admin approval wait.'
+                    : 'Non-farmer entities require Administrator approval. Platform Super Administrator cannot be requested via self-registration.'
+                }
               >
                 <Dropdown
+                  aria-label="Requested role"
                   value={ROLE_DEFINITIONS[requestedRoleId].name}
                   selectedOptions={[requestedRoleId]}
                   onOptionSelect={(_, data) => {
@@ -468,10 +476,11 @@ export function AuthPage() {
                 </Field>
               </div>
               <Body1 className="page-description">
-                Target portal upon approval: <strong>{getPortalForRole(requestedRoleId).title}</strong>
+                {requestedRoleId === 'farmer' ? 'Immediate workspace upon sign up: ' : 'Target portal upon Admin approval: '}
+                <strong>{getPortalForRole(requestedRoleId).title}</strong>
               </Body1>
               <Button type="submit" appearance="primary" icon={<PersonAddRegular />}>
-                Submit registration for approval
+                {requestedRoleId === 'farmer' ? 'Create Farmer Account' : 'Submit registration for approval'}
               </Button>
             </form>
           ) : null}
