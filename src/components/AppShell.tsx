@@ -91,7 +91,7 @@ function iconForNavItem(id: string): ReactElement {
   if (id === 'knowledge' || id === 'lv-knowledge') return <BookOpenRegular />;
   if (id === 'cooperative' || id === 'connect-coop') return <PeopleCommunityRegular />;
   if (id === 'sensors' || id === 'admin-devices') return <DeviceEqRegular />;
-  if (id === 'finance' || id === 'ft-finance' || id.startsWith('fin-')) return <WalletRegular />;
+  if (id === 'finance' || id === 'ft-finance' || id.startsWith('fin-') || id.startsWith('fcc-')) return <WalletRegular />;
   if (id === 'traceability' || id === 'ft-traceability' || id === 'ft-identity' || id === 'connect-permissions') return <ShieldCheckmarkRegular />;
   if (id === 'partners' || id === 'admin-partners' || id === 'connect-institutions' || id === 'connect-integrations') return <BuildingRegular />;
   if (id === 'sync' || id === 'admin-sync') return <ArrowSyncRegular />;
@@ -226,11 +226,11 @@ const ECOSYSTEM_GALLERY_ITEMS: EcosystemSidebarTile[] = [
   },
   {
     id: 'eco-connect',
-    title: 'FLOCKORA Connect',
-    subtitle: 'SACCOs & Consent',
+    title: 'Credit Coin (FCC)',
+    subtitle: 'Collateral-Free Loans',
     image: 'images/card-connect.jpg',
-    route: '/partners',
-    tag: 'Agri-Credit',
+    route: '/credit-coin',
+    tag: '1 FCC = UGX 1',
   },
   {
     id: 'eco-disease',

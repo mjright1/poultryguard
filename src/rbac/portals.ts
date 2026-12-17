@@ -139,6 +139,18 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
           { id: 'admin-sec', label: 'Security', route: '/admin?tab=security', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
         ],
       },
+      {
+        id: 'fcc-pillar',
+        label: '9. Flockora Credit Coin',
+        items: [
+          { id: 'fcc-wallet', label: 'FCC Credit Wallet', route: '/credit-coin', requiredResource: 'local_voice', requiredAction: 'view' },
+          { id: 'fcc-analysis', label: '1. Farm Data Analysis', route: '/credit-coin?tab=analysis', requiredResource: 'farm_records', requiredAction: 'view' },
+          { id: 'fcc-request', label: '2. Credit Approval & Limits', route: '/credit-coin?tab=request', requiredResource: 'farm_records', requiredAction: 'export' },
+          { id: 'fcc-spend', label: '3. Access Funds (Feeds/Meds)', route: '/credit-coin?tab=spend', requiredResource: 'marketplace', requiredAction: 'view' },
+          { id: 'fcc-repay', label: '4. Automated Repayment', route: '/credit-coin?tab=repay', requiredResource: 'farm_records', requiredAction: 'view' },
+          { id: 'fcc-stakeholders', label: 'Stakeholders & SDGs', route: '/credit-coin?tab=stakeholders', requiredResource: 'local_voice', requiredAction: 'view' },
+        ],
+      },
     ],
   },
   herbal_team: {
@@ -258,6 +270,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
           { id: 'supplier-catalogue', label: 'Product Catalogue', route: '/portal/supplier?section=catalogue', requiredResource: 'supplier_ops', requiredAction: 'view' },
           { id: 'supplier-inventory', label: 'Inventory', route: '/portal/supplier?section=inventory', requiredResource: 'supplier_ops', requiredAction: 'view' },
           { id: 'supplier-orders', label: 'Orders & Sales', route: '/portal/supplier?section=orders', requiredResource: 'marketplace', requiredAction: 'view' },
+          { id: 'fcc-supplier', label: 'Flockora Credit Coin (FCC)', route: '/credit-coin?tab=spend', requiredResource: 'marketplace', requiredAction: 'view' },
           { id: 'partners', label: 'FLOCKORA Connect', route: '/partners', requiredResource: 'partner_directory', requiredAction: 'view' },
         ],
       },
@@ -307,6 +320,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         label: 'Financial Review',
         items: [
           { id: 'fin-home', label: 'Institutional Dashboard', route: '/portal/financial', requiredResource: 'financial_portal', requiredAction: 'view' },
+          { id: 'fcc-fin', label: 'Flockora Credit Coin (FCC)', route: '/credit-coin?tab=request', requiredResource: 'financial_portal', requiredAction: 'view' },
           { id: 'fin-farmers', label: 'Authorized Farmers', route: '/portal/financial?section=farmers', requiredResource: 'farm_records', requiredAction: 'view' },
           { id: 'fin-consents', label: 'Consent Records', route: '/traceability', requiredResource: 'consent_sharing', requiredAction: 'view' },
           { id: 'partners', label: 'FLOCKORA Connect', route: '/partners', requiredResource: 'partner_directory', requiredAction: 'view' },
@@ -332,6 +346,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         label: 'Sector Oversight',
         items: [
           { id: 'gov-home', label: 'Institutional Dashboard', route: '/portal/government', requiredResource: 'government_portal', requiredAction: 'view' },
+          { id: 'fcc-gov', label: 'Flockora Credit Coin Impact', route: '/credit-coin?tab=stakeholders', requiredResource: 'government_portal', requiredAction: 'view' },
           { id: 'gov-disease', label: 'Disease Surveillance Map', route: '/disease-intelligence', requiredResource: 'government_portal', requiredAction: 'view' },
           { id: 'gov-reports', label: 'Approved Reports', route: '/reports', requiredResource: 'production_intelligence', requiredAction: 'view' },
           { id: 'gov-analytics', label: 'Authorized Aggregate Data', route: '/analytics', requiredResource: 'production_intelligence', requiredAction: 'view' },
@@ -455,6 +470,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         label: 'Ecosystem Links',
         items: [
           { id: 'admin-partners', label: 'Institutional Connect', route: '/partners', requiredResource: 'partner_directory', requiredAction: 'approve' },
+          { id: 'fcc-admin', label: 'Flockora Credit Coin (FCC)', route: '/credit-coin', requiredResource: 'local_voice', requiredAction: 'view' },
           { id: 'admin-herbal', label: 'Herbal Governance', route: '/portal/herbal', requiredResource: 'herbal_knowledge', requiredAction: 'approve' },
           { id: 'admin-sec', label: 'Security Posture', route: '/admin/security', requiredResource: 'rbac_users_roles', requiredAction: 'view' },
           { id: 'admin-config', label: 'Settings', route: '/settings', requiredResource: 'local_voice', requiredAction: 'view' },

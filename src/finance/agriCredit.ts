@@ -17,7 +17,109 @@ export const SEED_AGRI_CREDIT: AgriCreditState = {
   applications: [],
   vouchers: [],
   redemptions: [],
+  repayments: [],
 };
+
+export interface FccApprovedInputItem {
+  id: string;
+  title: string;
+  supplierName: string;
+  category: 'Feeds' | 'Day-Old Chicks' | 'Vaccines & Medicine' | 'Equipment';
+  voucherCategory: 'feed_input' | 'day_old_chicks';
+  unitPriceUgx: number;
+  unitLabel: string;
+}
+
+export const FCC_APPROVED_INPUTS: FccApprovedInputItem[] = [
+  {
+    id: 'fcc-feed-layer',
+    title: 'Feed Purchase · Layer Concentrate Mash (50 kg)',
+    supplierName: 'AgriFeed Uganda (Approved Supplier)',
+    category: 'Feeds',
+    voucherCategory: 'feed_input',
+    unitPriceUgx: 150000,
+    unitLabel: '3 bags bundle',
+  },
+  {
+    id: 'fcc-feed-starter',
+    title: 'Broiler Starter Crumble Ration (50 kg)',
+    supplierName: 'AgriFeed Uganda (Approved Supplier)',
+    category: 'Feeds',
+    voucherCategory: 'feed_input',
+    unitPriceUgx: 118000,
+    unitLabel: 'bag',
+  },
+  {
+    id: 'fcc-med-vaccine',
+    title: 'Newcastle + Gumboro Cold-Chain Vaccine Kit',
+    supplierName: 'Kampala Vet Bio-Inputs (Approved)',
+    category: 'Vaccines & Medicine',
+    voucherCategory: 'feed_input',
+    unitPriceUgx: 65000,
+    unitLabel: '1,000 doses',
+  },
+  {
+    id: 'fcc-chicks-kuroiler',
+    title: 'Vaccinated Kuroiler Day-Old Chicks (100 batch)',
+    supplierName: 'Victoria Hatcheries Ltd (Approved)',
+    category: 'Day-Old Chicks',
+    voucherCategory: 'day_old_chicks',
+    unitPriceUgx: 240000,
+    unitLabel: '100 chicks',
+  },
+];
+
+export interface FccWalletSummary {
+  trustScore: number;
+  estimatedLimitFcc: number;
+  activeApprovedLimitFcc: number;
+  totalSpentFcc: number;
+  totalRepaidFcc: number;
+  outstandingCreditUsedFcc: number;
+  remainingCreditFcc: number;
+  repaymentStatus: 'On Track' | 'Cleared' | 'Pending Review' | 'Ready to Apply';
+}
+
+/**
+ * Computes transparent Flockora Credit Coin (FCC) eligibility & wallet balances (1 FCC = UGX 1 of Credit).
+ */
+export function calculateFccWalletSummary(state: FarmState): FccWalletSummary {
+  const { score } = calculateTrustScore(state);
+  const totalBirds = state.flocks.reduce((sum, f) => sum + f.birds, 0);
+  const rawEstimate = (totalBirds * 300) + (score * 2500);
+  const estimatedLimitFcc = Math.max(100000, Math.min(2500000, Math.round(rawEstimate / 10000) * 10000));
+
+  const credit = state.extension.agriCredit ?? SEED_AGRI_CREDIT;
+  const activeVouchers = credit.vouchers.filter((v) => v.status === 'Active' || v.status === 'Redeemed');
+  const activeApprovedLimitFcc = activeVouchers.reduce((sum, v) => sum + v.totalAmountUgx, 0);
+  const totalSpentFcc = credit.redemptions.reduce((sum, r) => sum + r.amountUgx, 0);
+  const totalRepaidFcc = (credit.repayments ?? []).reduce((sum, r) => sum + r.amountUgx, 0);
+  const outstandingCreditUsedFcc = Math.max(0, totalSpentFcc - totalRepaidFcc);
+  const remainingCreditFcc =
+    activeVouchers.length > 0
+      ? credit.vouchers.reduce((sum, v) => sum + v.remainingAmountUgx, 0)
+      : estimatedLimitFcc;
+
+  let repaymentStatus: FccWalletSummary['repaymentStatus'] = 'Ready to Apply';
+  if (totalSpentFcc > 0 && outstandingCreditUsedFcc === 0) {
+    repaymentStatus = 'Cleared';
+  } else if (activeApprovedLimitFcc > 0) {
+    repaymentStatus = 'On Track';
+  } else if (credit.applications.some((a) => a.status === 'Pending independent assessment')) {
+    repaymentStatus = 'Pending Review';
+  }
+
+  return {
+    trustScore: score,
+    estimatedLimitFcc,
+    activeApprovedLimitFcc,
+    totalSpentFcc,
+    totalRepaidFcc,
+    outstandingCreditUsedFcc,
+    remainingCreditFcc,
+    repaymentStatus,
+  };
+}
 
 /**
  * Deterministic FLOCKORA Trust Score (0–100) derived transparently from current FarmState records.

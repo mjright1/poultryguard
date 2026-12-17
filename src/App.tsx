@@ -36,6 +36,7 @@ const LocalVoicePage = lazy(() => import('./pages/LocalVoicePage').then((module)
 const HerbalNetworkPage = lazy(() => import('./pages/HerbalNetworkPage').then((module) => ({ default: module.HerbalNetworkPage })));
 const DeveloperPortalPage = lazy(() => import('./pages/DeveloperPortalPage').then((module) => ({ default: module.DeveloperPortalPage })));
 const DiseaseIntelligencePage = lazy(() => import('./pages/DiseaseIntelligencePage').then((module) => ({ default: module.DiseaseIntelligencePage })));
+const FlockoraCreditCoinPage = lazy(() => import('./pages/FlockoraCreditCoinPage').then((module) => ({ default: module.FlockoraCreditCoinPage })));
 
 function HomeRouter() {
   const { actor } = useAuth();
@@ -79,6 +80,8 @@ export default function App() {
               <Route path="/cooperative" element={<ProtectedRoute resource="farm_records"><CooperativePage /></ProtectedRoute>} />
               <Route path="/sensors" element={<ProtectedRoute resource="poultry_houses"><SensorsPage /></ProtectedRoute>} />
               <Route path="/finance" element={<ProtectedRoute resource="farm_records" action="export"><FinancePage /></ProtectedRoute>} />
+              <Route path="/credit-coin" element={<ProtectedRoute resource="local_voice"><FlockoraCreditCoinPage /></ProtectedRoute>} />
+              <Route path="/portal/credit-coin" element={<ProtectedRoute resource="local_voice"><FlockoraCreditCoinPage /></ProtectedRoute>} />
               <Route path="/traceability" element={<ProtectedRoute resource="consent_sharing"><TraceabilityPage /></ProtectedRoute>} />
               <Route path="/partners" element={<ProtectedRoute resource="partner_directory"><PartnersPage /></ProtectedRoute>} />
               <Route path="/sync" element={<ProtectedRoute resource="sync_queue"><SyncPage /></ProtectedRoute>} />

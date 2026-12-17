@@ -3,6 +3,7 @@ import type {
   AgriCreditVoucher,
   AuditEvent,
   BiologicalCollateralCertificate,
+  CreditRepayment,
   DailyFarmRecord,
   DataAccessRequest,
   DeveloperApp,
@@ -70,6 +71,7 @@ export type FarmAction =
   | { type: 'submit-agri-credit-application'; application: AgriCreditApplication; audit: AuditEvent }
   | { type: 'decide-agri-credit-application'; applicationId: string; decision: 'Approved' | 'Rejected'; decidedBy: string; decidedAt: string; voucher?: AgriCreditVoucher; audit: AuditEvent }
   | { type: 'redeem-agri-voucher'; voucherId: string; redemption: VoucherRedemption; audit: AuditEvent }
+  | { type: 'repay-agri-credit'; repayment: CreditRepayment; audit: AuditEvent }
   | { type: 'add-market-listing'; listing: MarketplaceListing; audit: AuditEvent }
   | {
       type: 'place-market-order';
@@ -542,6 +544,21 @@ export function farmReducer(state: FarmState, action: FarmAction): FarmState {
                 : v,
             ),
             redemptions: [action.redemption, ...credit.redemptions],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'repay-agri-credit': {
+      const credit = state.extension.agriCredit ?? structuredClone(SEED_AGRI_CREDIT);
+      if (action.repayment.amountUgx <= 0) return state;
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          agriCredit: {
+            ...credit,
+            repayments: [action.repayment, ...(credit.repayments ?? [])],
           },
         },
         audit: [action.audit, ...state.audit],

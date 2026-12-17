@@ -684,11 +684,21 @@ export interface VoucherRedemption {
   redeemedAt: string;
 }
 
+export interface CreditRepayment {
+  id: string;
+  voucherId: string;
+  sourceType: 'Automated Egg Sales Deduction' | 'Poultry Offtake Settlement' | 'Manual Wallet Repayment';
+  sourceRef: string;
+  amountUgx: number;
+  repaidAt: string;
+}
+
 export interface AgriCreditState {
   certificates: BiologicalCollateralCertificate[];
   applications: AgriCreditApplication[];
   vouchers: AgriCreditVoucher[];
   redemptions: VoucherRedemption[];
+  repayments?: CreditRepayment[];
 }
 
 export type MarketplaceCategory =
