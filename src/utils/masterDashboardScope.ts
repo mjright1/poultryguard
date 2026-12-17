@@ -1,4 +1,5 @@
 import type { ConnectState, FarmState, HerbalNetworkState, RegisteredFarm } from '../api/types';
+import { computeCircularMetrics } from '../circular/circularSeed';
 import { calculateFccWalletSummary } from '../finance/agriCredit';
 import { ROLE_DEFINITIONS } from '../rbac/matrix';
 import type {
@@ -29,7 +30,7 @@ export interface ScopedAlertItem {
 }
 
 export interface ScopedModuleCard {
-  id: 'vision' | 'localvoice' | 'herbal' | 'connect' | 'marketplace' | 'credit-coin';
+  id: 'vision' | 'localvoice' | 'herbal' | 'connect' | 'marketplace' | 'credit-coin' | 'circular-economy';
   title: string;
   subtitle: string;
   statLabel: string;
@@ -346,6 +347,16 @@ export function buildMasterDashboardModel(params: {
       route: '/credit-coin',
       allowed: can('view', 'local_voice').allowed,
       tone: 'amber',
+    },
+    {
+      id: 'circular-economy',
+      title: 'Circular Economy',
+      subtitle: 'Manure, Compost & Biogas',
+      statLabel: 'Est. Biogas Yield',
+      statValue: `${computeCircularMetrics(state).estimatedBiogasM3Day} m³/day`,
+      route: '/circular-economy',
+      allowed: can('view', 'farm_records').allowed,
+      tone: 'emerald',
     },
   ];
 

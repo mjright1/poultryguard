@@ -38,7 +38,7 @@ import { buildMasterDashboardModel } from '../utils/masterDashboardScope';
 type HorizonRange = '1D' | '1W' | '1M' | '1Y' | 'ALL';
 type ActivityFilter = 'all' | 'farm' | 'stakeholder' | 'governance';
 
-function moduleIcon(id: 'vision' | 'localvoice' | 'herbal' | 'connect' | 'marketplace' | 'credit-coin') {
+function moduleIcon(id: 'vision' | 'localvoice' | 'herbal' | 'connect' | 'marketplace' | 'credit-coin' | 'circular-economy') {
   switch (id) {
     case 'vision':
       return <CameraRegular />;
@@ -52,6 +52,8 @@ function moduleIcon(id: 'vision' | 'localvoice' | 'herbal' | 'connect' | 'market
       return <ShoppingBagRegular />;
     case 'credit-coin':
       return <WalletRegular />;
+    case 'circular-economy':
+      return <ArrowSyncRegular />;
   }
 }
 

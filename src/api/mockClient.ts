@@ -3,6 +3,7 @@ import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
 import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { SEED_AGRI_CREDIT } from '../finance/agriCredit';
 import { SEED_DISEASE_REPORTS } from '../disease/diseaseSeed';
+import { SEED_CIRCULAR_ECONOMY, SEED_COMMUNITY_NOTIFICATIONS } from '../circular/circularSeed';
 import { isSupportedLanguage } from '../i18n/translations';
 
 const STORAGE_KEY = 'poultryguard-state';
@@ -131,6 +132,8 @@ export const seedState: FarmState = {
     herbalNetwork: SEED_HERBAL_NETWORK,
     connect: SEED_CONNECT_STATE,
     agriCredit: SEED_AGRI_CREDIT,
+    circularEconomy: SEED_CIRCULAR_ECONOMY,
+    communityNotifications: SEED_COMMUNITY_NOTIFICATIONS,
     activeFarmId: 'farm-kawempe-1',
     registeredFarms: [
       {
@@ -331,6 +334,8 @@ export function hydrateExtensionState(ext: FarmExtensionState, fallbackExt: Farm
     monitoringReports: storedCredit.monitoringReports ?? [],
   };
 
+  const storedCircular = ext.circularEconomy ?? SEED_CIRCULAR_ECONOMY;
+
   return {
     ...ext,
     activeFarmId: ext.activeFarmId ?? fallbackExt.activeFarmId,
@@ -347,6 +352,13 @@ export function hydrateExtensionState(ext: FarmExtensionState, fallbackExt: Farm
     },
     diseaseReports: mergeSeedRecordsById(ext.diseaseReports, SEED_DISEASE_REPORTS),
     agriCredit: mergedCredit,
+    circularEconomy: {
+      manureLogs: mergeSeedRecordsById(storedCircular.manureLogs, SEED_CIRCULAR_ECONOMY.manureLogs),
+      fertilizerListings: mergeSeedRecordsById(storedCircular.fertilizerListings, SEED_CIRCULAR_ECONOMY.fertilizerListings),
+      biogasAssessments: storedCircular.biogasAssessments ?? [],
+      recoveryPartners: mergeSeedRecordsById(storedCircular.recoveryPartners, SEED_CIRCULAR_ECONOMY.recoveryPartners),
+    },
+    communityNotifications: mergeSeedRecordsById(ext.communityNotifications, SEED_COMMUNITY_NOTIFICATIONS),
     users: ext.users.map((u) => (u.name === 'Joseph Mukasa' ? { ...u, name: 'Samuel Wasswa' } : u)),
   };
 }

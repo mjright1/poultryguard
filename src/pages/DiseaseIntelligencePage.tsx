@@ -35,13 +35,15 @@ import {
   WarningRegular,
   WeatherSunnyRegular,
 } from '@fluentui/react-icons';
-import { useMemo, useState, type FormEvent } from 'react';
-import { useInRouterContext, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
 import type {
   DiseaseReport,
   DiseaseReportStatus,
   DiseaseSymptomCategory,
 } from '../api/types';
+import { SEED_COMMUNITY_NOTIFICATIONS } from '../circular/circularSeed';
+import { computeEcosystemAutomation } from '../ecosystem/automationEngine';
 import {
   PREVENTIVE_GUIDANCE_BY_SYMPTOM,
   SEED_DISEASE_REPORTS,
@@ -58,7 +60,7 @@ import { currentTimeLabel, makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
 import { FormError, HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
 
-type DiseaseTab = 'regional' | 'own_farm' | 'preventive' | 'herbal_centre';
+type DiseaseTab = 'regional' | 'community' | 'own_farm' | 'preventive' | 'herbal_centre';
 
 function assetUrl(path: string): string {
   const base = import.meta.env.BASE_URL || '/';
@@ -155,7 +157,20 @@ export function DiseaseIntelligencePage() {
     [allReports, canViewOwnFarmHealth],
   );
 
-  const [activeTab, setActiveTab] = useState<DiseaseTab>('regional');
+  const location = inRouter ? useLocation() : null;
+  const requestedTab = useMemo<DiseaseTab>(() => {
+    const q = new URLSearchParams(location?.search ?? '').get('tab');
+    if (q === 'community' || q === 'own_farm' || q === 'preventive' || q === 'herbal_centre') return q;
+    return 'regional';
+  }, [location?.search]);
+  const [activeTab, setActiveTab] = useState<DiseaseTab>(requestedTab);
+  useEffect(() => {
+    setActiveTab(requestedTab);
+  }, [requestedTab]);
+  const [communityRadiusKm, setCommunityRadiusKm] = useState<number>(25);
+  const [communityActionNote, setCommunityActionNote] = useState(
+    'Suspected biosecurity watch: check footbaths, restrict visitors, and inspect drinker lines pending District Vet exam.',
+  );
   const [zoneRadiusFilterKm, setZoneRadiusFilterKm] = useState<number>(25);
   const [herbalSearch, setHerbalSearch] = useState('');
   const [herbalRegionFilter, setHerbalRegionFilter] = useState<'all' | 'Fort Portal' | 'Wakiso' | 'Mukono'>('all');
@@ -191,6 +206,39 @@ export function DiseaseIntelligencePage() {
       );
     });
   }, [herbalNetwork.records, showResearchPendingHerbs, herbalRegionFilter, herbalSearch]);
+  const automation = useMemo(() => computeEcosystemAutomation(state), [state]);
+  const communityNotices = state.extension.communityNotifications ?? SEED_COMMUNITY_NOTIFICATIONS;
+  const nearbyFarmsFiltered = automation.module2DiseaseAndCommunity.nearbyFarmsWithin10Km.filter(
+    (n) => n.distanceKm <= communityRadiusKm,
+  );
+
+  const handleBroadcastCommunityNotice = () => {
+    if (!canReportCase) return;
+    const noticeId = makeRecordId('comm').toUpperCase();
+    dispatch({
+      type: 'send-community-protection-notice',
+      notice: {
+        id: noticeId,
+        title: `Automated Community Protection Watch · ${farmCtx.activeFarmLocation || 'Uganda Pilot Corridor'}`,
+        originDistrict: farmCtx.activeFarmLocation || 'Kampala / Fort Portal Pilot',
+        radiusKm: communityRadiusKm,
+        notifiedFarmsCount: Math.max(1, nearbyFarmsFiltered.length),
+        nearbyFarmsPreview: nearbyFarmsFiltered.map((n) => `${n.farmName} (${n.distanceKm} km)`),
+        severity: riskSummary.farmRiskScore >= 60 ? 'High' : 'Elevated',
+        verificationStatus: 'Suspected Risk (Unverified)',
+        biosecurityAction: communityActionNote.trim(),
+        createdAt: `Today · ${currentTimeLabel()}`,
+      },
+      audit: makeAudit(
+        'Community protection notice issued',
+        `${noticeId} · ${nearbyFarmsFiltered.length} nearby farms (${communityRadiusKm} km)`,
+      ),
+    });
+    setFeedback(
+      `Community Protection advisory ${noticeId} queued to ${Math.max(1, nearbyFarmsFiltered.length)} nearby registered farm(s) within ${communityRadiusKm} km (strictly marked Suspected Risk until Vet confirmed).`,
+    );
+  };
+
   const riskSummary = useMemo(
     () => computeFarmDiseaseRisk(state, allReports, farmOriginLat, farmOriginLng),
     [state, allReports, farmOriginLat, farmOriginLng],
@@ -646,6 +694,9 @@ export function DiseaseIntelligencePage() {
             <Tab value="regional" icon={<GlobeLocationRegular />}>
               Regional Shared Alerts <Badge appearance="tint">{regionalReports.length}</Badge>
             </Tab>
+            <Tab value="community" icon={<ShieldCheckmarkRegular />}>
+              Community Protection <Badge appearance="tint" color="warning">{communityNotices.length}</Badge>
+            </Tab>
             <Tab value="own_farm" icon={<BuildingRegular />}>
               Own-Farm Signals &amp; Sensors <Badge appearance="tint">{ownFarmReports.length}</Badge>
             </Tab>
@@ -720,6 +771,68 @@ export function DiseaseIntelligencePage() {
                 })}
               </TableBody>
             </Table>
+          </div>
+        )}
+
+        {activeTab === 'community' && (
+          <div className="page-stack" style={{ marginTop: 14 }}>
+            <MessageBar intent="info">
+              <ShieldCheckmarkRegular />
+              <MessageBarBody>
+                <MessageBarTitle>
+                  Automated AI Pattern Check &amp; Community Protection · {automation.module2DiseaseAndCommunity.anomalySignal}
+                </MessageBarTitle>
+                {automation.module2DiseaseAndCommunity.anomalyReason} {automation.module2DiseaseAndCommunity.suspicionNotice}
+              </MessageBarBody>
+            </MessageBar>
+
+            <Card className="panel-card" style={{ background: '#f8fbf9', border: '1px solid #cce3d3' }}>
+              <div className="split-row wrap-row">
+                <div>
+                  <strong>Notify Nearby Registered Poultry Farms ({nearbyFarmsFiltered.length} identified within {communityRadiusKm} km)</strong>
+                  <Caption1 style={{ display: 'block', marginTop: 2 }}>
+                    Nearby cluster scan: {nearbyFarmsFiltered.map((n) => `${n.farmName} (${n.distanceKm} km)`).join(' · ') || 'Adjust radius to include pilot corridors'}
+                  </Caption1>
+                </div>
+                <Dropdown
+                  aria-label="Community protection radius"
+                  value={`Notify within ${communityRadiusKm} km`}
+                  selectedOptions={[String(communityRadiusKm)]}
+                  onOptionSelect={(_, d) => {
+                    if (d.optionValue) setCommunityRadiusKm(Number(d.optionValue));
+                  }}
+                >
+                  <Option value="5" text="Notify within 5 km">5 km Immediate Perimeter</Option>
+                  <Option value="15" text="Notify within 15 km">15 km Sub-County Ring</Option>
+                  <Option value="25" text="Notify within 25 km">25 km District Corridor</Option>
+                </Dropdown>
+              </div>
+              <Field label="Biosecurity Notification Advisory" style={{ marginTop: 10 }}>
+                <Input value={communityActionNote} onChange={(_, d) => setCommunityActionNote(d.value)} />
+              </Field>
+              <div className="hero-actions" style={{ marginTop: 10 }}>
+                <Button appearance="primary" onClick={handleBroadcastCommunityNotice} disabled={!canReportCase}>
+                  Send Community Protection Notification
+                </Button>
+              </div>
+            </Card>
+
+            <div className="expanded-list">
+              {communityNotices.map((notice) => (
+                <div className="expanded-list-item" key={notice.id}>
+                  <div>
+                    <strong>{notice.title}</strong>
+                    <small>
+                      {notice.originDistrict} · {notice.notifiedFarmsCount} farm(s) within {notice.radiusKm} km · {notice.createdAt}
+                    </small>
+                    <small style={{ display: 'block', marginTop: 2 }}>{notice.biosecurityAction}</small>
+                  </div>
+                  <Badge appearance="tint" color={notice.verificationStatus === 'Vet Verified' ? 'success' : 'warning'}>
+                    {notice.verificationStatus}
+                  </Badge>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

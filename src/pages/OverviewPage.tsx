@@ -20,6 +20,7 @@ import type { CountryCode, Language } from '../api/types';
 import { fetchLiveWeather, readCachedWeather, type LiveWeatherSnapshot, type WeatherIconKind } from '../api/weatherClient';
 import { ValueChainStrip } from '../components/PagePrimitives';
 import { GroupedDualBarChart, type DualBarPoint } from '../components/VisualCharts';
+import { computeEcosystemAutomation } from '../ecosystem/automationEngine';
 import { calculateFccWalletSummary, calculateTrustScore } from '../finance/agriCredit';
 import { LANGUAGE_METADATA, getLanguagesForCountry } from '../i18n/translations';
 import { ROLE_DEFINITIONS } from '../rbac/matrix';
@@ -148,6 +149,7 @@ export function OverviewPage() {
   }, [state.extension.locations, state.settings.farmName]);
 
   const firstName = (actor?.fullName ?? state.settings.profileName).split(' ')[0] || 'Farmer';
+  const automation = useMemo(() => computeEcosystemAutomation(state), [state]);
   const totalBirds = state.flocks.reduce((sum, f) => sum + f.birds, 0);
   const todayEggs = state.eggs
     .filter((b) => b.collectedAt.startsWith('Today'))
@@ -369,96 +371,135 @@ export function OverviewPage() {
             </Card>
           </section>
 
-          {/* 3. 4 Featured Ecosystem Portal Cards */}
-          <section className="overview-portal-grid" aria-label="Core platform workspaces">
-            <Card className="feature-portal-card feature-card--vision">
-              <img src={assetUrl('images/card-camera.jpg')} alt="AI security camera" className="feature-portal-art" />
-              <div className="feature-portal-copy">
-                <h3>Computer Vision Centre</h3>
-                <p>Monitor your flock &amp; eggs with AI precision.</p>
-                <Button
-                  appearance="primary"
-                  size="small"
-                  className="feature-btn feature-btn--blue"
-                  icon={<ArrowRightRegular />}
-                  iconPosition="after"
-                  onClick={() => navigate('/vision')}
-                >
-                  Open
-                </Button>
+          {/* 3. Five Well-Integrated FLOCKORA Models & Continuous Automation */}
+          <section aria-label="Five integrated FLOCKORA modules">
+            <div className="automation-loop-banner" style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <Badge appearance="filled" color="success">CONTINUOUS AUTOMATION ACTIVE</Badge>
+                <span style={{ fontSize: 13, color: '#14532d', fontWeight: 600 }}>
+                  Farm Monitoring ({automation.module1Production.totalBirds.toLocaleString()} birds) →
+                  Disease &amp; Community ({automation.module2DiseaseAndCommunity.nearbyFarmsWithin10Km.length} nearby farms) →
+                  Herbs ({automation.module3HerbalAndLanguage.approvedHerbsCount} approved) →
+                  FCC ({automation.module4CreditCoin.trustScore}/100) →
+                  Manure &amp; Biogas ({automation.module5CircularEconomy.estimatedDailyManureKg} kg/day)
+                </span>
               </div>
-            </Card>
+              <Badge appearance="tint" color="informative">{automation.refreshedAtLabel}</Badge>
+            </div>
 
-            <Card className="feature-portal-card feature-card--voice">
-              <img src={assetUrl('images/card-mic.jpg')} alt="LocalVoice microphone" className="feature-portal-art" />
-              <div className="feature-portal-copy">
-                <h3>LocalVoice</h3>
-                <p>Ask, learn and get help in your language.</p>
-                <Button
-                  appearance="primary"
-                  size="small"
-                  className="feature-btn feature-btn--green"
-                  icon={<ArrowRightRegular />}
-                  iconPosition="after"
-                  onClick={() => navigate('/localvoice')}
-                >
-                  Talk Now
-                </Button>
-              </div>
-              <div className="feature-lang-stack" aria-label="Supported LocalVoice languages">
-                {getLanguagesForCountry((state.settings.country ?? 'UG') as CountryCode).slice(0, 4).map((langCode: Language) => (
-                  <button
-                    key={langCode}
-                    type="button"
-                    className={state.settings.language === langCode ? 'feature-lang-pill feature-lang-pill--active' : 'feature-lang-pill'}
-                    onClick={() => {
-                      dispatch({ type: 'update-settings', settings: { language: langCode } });
-                      navigate('/localvoice');
-                    }}
-                    title={`Switch to ${LANGUAGE_METADATA[langCode].label}`}
+            <div className="overview-five-models-grid" aria-label="Core platform workspaces">
+              <Card className="feature-portal-card feature-card--vision" style={{ borderTop: '3px solid #2563eb' }}>
+                <img src={assetUrl('images/card-camera.jpg')} alt="Smart production cameras" className="feature-portal-art" />
+                <div className="feature-portal-copy">
+                  <Badge appearance="tint" color="informative" size="small">1. SMART PRODUCTION &amp; CV</Badge>
+                  <h3>Production &amp; Vision</h3>
+                  <p>{automation.module1Production.totalBirds.toLocaleString()} birds · {automation.module1Production.totalEggs.toLocaleString()} eggs · {automation.module1Production.cvSessionsCount} CV scans</p>
+                  <Button
+                    appearance="primary"
+                    size="small"
+                    className="feature-btn feature-btn--blue"
+                    icon={<ArrowRightRegular />}
+                    iconPosition="after"
+                    onClick={() => navigate('/vision')}
                   >
-                    <UgandaFlagMini />
-                    <span>{LANGUAGE_METADATA[langCode].label}</span>
-                  </button>
-                ))}
-              </div>
-            </Card>
+                    Open
+                  </Button>
+                </div>
+              </Card>
 
-            <Card className="feature-portal-card feature-card--herbal">
-              <img src={assetUrl('images/card-herbs.jpg')} alt="Medicinal poultry herbs" className="feature-portal-art" />
-              <div className="feature-portal-copy">
-                <h3>FLOCKORA Herbal Network</h3>
-                <p>Discover trusted herbal knowledge.</p>
-                <Button
-                  appearance="primary"
-                  size="small"
-                  className="feature-btn feature-btn--indigo"
-                  icon={<ArrowRightRegular />}
-                  iconPosition="after"
-                  onClick={() => navigate('/herbal')}
-                >
-                  Explore
-                </Button>
-              </div>
-            </Card>
+              <Card className="feature-portal-card feature-card--voice" style={{ borderTop: '3px solid #16a34a' }}>
+                <img src={assetUrl('images/server-shield.jpg')} alt="Disease surveillance shield" className="feature-portal-art" />
+                <div className="feature-portal-copy">
+                  <Badge appearance="tint" color="success" size="small">2. DISEASE &amp; COMMUNITY</Badge>
+                  <h3>Disease Intelligence</h3>
+                  <p>{automation.module2DiseaseAndCommunity.anomalySignal} · {automation.module2DiseaseAndCommunity.nearbyFarmsWithin10Km.length} nearby farms protected</p>
+                  <Button
+                    appearance="primary"
+                    size="small"
+                    className="feature-btn feature-btn--green"
+                    icon={<ArrowRightRegular />}
+                    iconPosition="after"
+                    onClick={() => navigate('/disease-intelligence')}
+                  >
+                    Inspect
+                  </Button>
+                </div>
+              </Card>
 
-            <Card className="feature-portal-card feature-card--connect">
-              <img src={assetUrl('images/card-connect.jpg')} alt="Value chain partnership" className="feature-portal-art" />
-              <div className="feature-portal-copy">
-                <h3>FLOCKORA Connect</h3>
-                <p>Partner, share and grow together.</p>
-                <Button
-                  appearance="primary"
-                  size="small"
-                  className="feature-btn feature-btn--amber"
-                  icon={<ArrowRightRegular />}
-                  iconPosition="after"
-                  onClick={() => navigate('/partners')}
-                >
-                  Connect
-                </Button>
-              </div>
-            </Card>
+              <Card className="feature-portal-card feature-card--herbal" style={{ borderTop: '3px solid #7c3aed' }}>
+                <img src={assetUrl('images/card-herbs.jpg')} alt="Medicinal poultry herbs" className="feature-portal-art" />
+                <div className="feature-portal-copy">
+                  <Badge appearance="tint" color="important" size="small">3. MULTILINGUAL HERBAL</Badge>
+                  <h3>Herbal &amp; LocalVoice</h3>
+                  <p>{automation.module3HerbalAndLanguage.approvedHerbsCount} vetted herbs · EN/LG/NYN/TTJ voice &amp; safety guides</p>
+                  <Button
+                    appearance="primary"
+                    size="small"
+                    className="feature-btn feature-btn--indigo"
+                    icon={<ArrowRightRegular />}
+                    iconPosition="after"
+                    onClick={() => navigate('/localvoice')}
+                  >
+                    Talk Now
+                  </Button>
+                </div>
+                <div className="feature-lang-stack" aria-label="Supported LocalVoice languages">
+                  {getLanguagesForCountry((state.settings.country ?? 'UG') as CountryCode).slice(0, 4).map((langCode: Language) => (
+                    <button
+                      key={langCode}
+                      type="button"
+                      className={state.settings.language === langCode ? 'feature-lang-pill feature-lang-pill--active' : 'feature-lang-pill'}
+                      onClick={() => {
+                        dispatch({ type: 'update-settings', settings: { language: langCode } });
+                        navigate('/localvoice');
+                      }}
+                      title={`Switch to ${LANGUAGE_METADATA[langCode].label}`}
+                    >
+                      <UgandaFlagMini />
+                      <span>{LANGUAGE_METADATA[langCode].label}</span>
+                    </button>
+                  ))}
+                </div>
+              </Card>
+
+              <Card className="feature-portal-card feature-card--connect" style={{ borderTop: '3px solid #d97706' }}>
+                <img src={assetUrl('images/card-connect.jpg')} alt="Flockora Credit Coin lenders" className="feature-portal-art" />
+                <div className="feature-portal-copy">
+                  <Badge appearance="tint" color="warning" size="small">4. FINANCIAL INCLUSION</Badge>
+                  <h3>Flockora Credit Coin</h3>
+                  <p>Trust {automation.module4CreditCoin.trustScore}/100 · Est. {automation.module4CreditCoin.estimatedLimitFcc.toLocaleString()} FCC</p>
+                  <Button
+                    appearance="primary"
+                    size="small"
+                    className="feature-btn feature-btn--amber"
+                    icon={<ArrowRightRegular />}
+                    iconPosition="after"
+                    onClick={() => navigate('/credit-coin')}
+                  >
+                    Wallet
+                  </Button>
+                </div>
+              </Card>
+
+              <Card className="feature-portal-card feature-card--circular">
+                <img src={assetUrl('images/farm-garden.jpg')} alt="Circular biogas and fertilizer" className="feature-portal-art" />
+                <div className="feature-portal-copy">
+                  <Badge appearance="tint" color="success" size="small">5. CIRCULAR ECONOMY</Badge>
+                  <h3>Waste-to-Wealth</h3>
+                  <p>{automation.module5CircularEconomy.estimatedDailyManureKg} kg/day manure · {automation.module5CircularEconomy.estimatedBiogasM3Day} m³/day biogas</p>
+                  <Button
+                    appearance="primary"
+                    size="small"
+                    className="feature-btn feature-btn--green"
+                    icon={<ArrowRightRegular />}
+                    iconPosition="after"
+                    onClick={() => navigate('/circular-economy')}
+                  >
+                    Open
+                  </Button>
+                </div>
+              </Card>
+            </div>
           </section>
 
           {/* 4. Bottom Analytics, Recent Activity & Quick Actions */}
@@ -558,6 +599,10 @@ export function OverviewPage() {
                   <span className="quick-tile-fcc-amt">
                     {calculateFccWalletSummary(state).remainingCreditFcc.toLocaleString()} FCC →
                   </span>
+                </button>
+                <button type="button" className="quick-tile quick-tile--herbs" onClick={() => navigate('/circular-economy')}>
+                  <span className="quick-tile-icon"><LeafTwoRegular /></span>
+                  <span>Circular Biogas &amp; Compost</span>
                 </button>
               </div>
             </Card>

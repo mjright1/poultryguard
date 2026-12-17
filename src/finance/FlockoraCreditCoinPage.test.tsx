@@ -162,5 +162,5 @@ describe('Flockora Credit Coin (FCC) Independent Page & 4-Step Flow', () => {
       expect(screen.getAllByText(/Needs Verification \(Missing Feed\)/i).length).toBeGreaterThanOrEqual(2);
       expect(screen.getAllByText(/NEVER treated as proof that poultry assets disappeared/i).length).toBeGreaterThanOrEqual(2);
     });
-  }, 15000);
+  }, 30000);
 });

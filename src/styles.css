@@ -3051,6 +3051,29 @@ select:focus-visible,
   gap: 14px;
 }
 
+.overview-five-models-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.automation-loop-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #eff6ff 0%, #f0fdf4 50%, #ecfdf5 100%);
+  border: 1px solid #cce3d3;
+}
+
+.feature-card--circular {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%) !important;
+  border-top: 3px solid #059669 !important;
+}
+
 .feature-portal-card {
   display: flex !important;
   flex-direction: row !important;

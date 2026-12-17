@@ -96,7 +96,7 @@ describe('Sign In, Account Recovery & 8-Pillar Dropdown Navigation', () => {
     });
   });
 
-  it('renders collapsible 8-pillar dropdowns in AppShell sidebar for Farmer', () => {
+  it('renders only the 5 integrated module dropdowns in AppShell sidebar for Farmer', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <AuthProvider>
@@ -109,15 +109,28 @@ describe('Sign In, Account Recovery & 8-Pillar Dropdown Navigation', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('button', { name: /1\. Farm Command Centre/i })).toHaveAttribute('aria-expanded', 'true');
-    const cvDropdown = screen.getByRole('button', { name: /2\. Computer Vision Centre/i });
-    expect(cvDropdown).toHaveAttribute('aria-expanded', 'false');
+    const mod1 = screen.getByRole('button', { name: /1\. Smart Poultry Production & CV/i });
+    const mod2 = screen.getByRole('button', { name: /2\. Disease Intelligence & Surveillance/i });
+    const mod3 = screen.getByRole('button', { name: /3\. Multilingual Herbal Knowledge/i });
+    const mod4 = screen.getByRole('button', { name: /4\. Financial Inclusion & Credit Coin/i });
+    const mod5 = screen.getByRole('button', { name: /5\. Circular Economy & Waste-to-Wealth/i });
 
-    // Expanding Computer Vision Centre reveals Flock Vision & Egg Vision sub-links
-    fireEvent.click(cvDropdown);
-    expect(cvDropdown).toHaveAttribute('aria-expanded', 'true');
+    expect(mod1).toHaveAttribute('aria-expanded', 'true');
+    expect(mod2).toHaveAttribute('aria-expanded', 'false');
+    expect(mod3).toHaveAttribute('aria-expanded', 'false');
+    expect(mod4).toHaveAttribute('aria-expanded', 'false');
+    expect(mod5).toHaveAttribute('aria-expanded', 'false');
+
+    // Module 1 includes Flock Vision & Egg Vision directly
     expect(screen.getAllByText('Flock Vision').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Egg Vision').length).toBeGreaterThanOrEqual(1);
+
+    // Expanding Module 5 reveals Manure Tracking, Fertilizer Marketplace & Biogas
+    fireEvent.click(mod5);
+    expect(mod5).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByText('Manure Tracking & Estimator').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Fertilizer Marketplace').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Biogas Opportunities').length).toBeGreaterThanOrEqual(1);
   });
 
   it('automatically lists all active country languages when country changes on Sign Up', async () => {
@@ -160,6 +173,6 @@ describe('Sign In, Account Recovery & 8-Pillar Dropdown Navigation', () => {
     expect(gallery.querySelectorAll('img').length).toBe(10);
     expect(screen.getAllByRole('button', { name: /LocalVoice AI/i }).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByRole('button', { name: /Herbal Network/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByRole('button', { name: /FLOCKORA Connect/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('button', { name: /Credit Coin \(FCC\)/i }).length).toBeGreaterThanOrEqual(1);
   });
 });

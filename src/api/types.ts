@@ -826,6 +826,74 @@ export interface MarketplaceState {
   orders: MarketplaceOrder[];
 }
 
+export interface ManureBatchLog {
+  id: string;
+  farmId: string;
+  farmName: string;
+  houseName: string;
+  flockCountSnapshot: number;
+  collectedKg: number;
+  moistureCategory: 'Fresh litter' | 'Solar-cured compost' | 'Bio-slurry';
+  destination: 'Biogas digester' | 'On-farm crop garden' | 'Fertilizer marketplace lot';
+  recordedAt: string;
+  notes: string;
+}
+
+export interface FertilizerListing {
+  id: string;
+  title: string;
+  supplierFarm: string;
+  region: string;
+  bagWeightKg: number;
+  bagsAvailable: number;
+  pricePerBagUgx: number;
+  npkEstimateNote: string;
+  status: 'Available' | 'Reserved' | 'Sold';
+  createdAt: string;
+}
+
+export interface BiogasAssessmentRecord {
+  id: string;
+  farmName: string;
+  dailyManureKg: number;
+  estimatedMethaneM3Day: number;
+  recommendedDigesterM3: number;
+  dailyBrooderHeatingHours: number;
+  estimatedCharcoalSavedKgMonth: number;
+  assessedAt: string;
+  methodologyNote: string;
+}
+
+export interface CircularRecoveryPartner {
+  id: string;
+  name: string;
+  category: 'Organic Fertilizer Aggregator' | 'Biogas EPC & Installer' | 'Horticulture Crop Buyer';
+  region: string;
+  services: string;
+  contactNote: string;
+  verificationMode: 'Starter Pilot Partner (Simulated)' | 'Verified Local Partner';
+}
+
+export interface CircularEconomyState {
+  manureLogs: ManureBatchLog[];
+  fertilizerListings: FertilizerListing[];
+  biogasAssessments: BiogasAssessmentRecord[];
+  recoveryPartners: CircularRecoveryPartner[];
+}
+
+export interface CommunityProtectionNotice {
+  id: string;
+  title: string;
+  originDistrict: string;
+  radiusKm: number;
+  notifiedFarmsCount: number;
+  nearbyFarmsPreview: string[];
+  severity: 'Watch' | 'Elevated' | 'High';
+  verificationStatus: 'Suspected Risk (Unverified)' | 'Vet Verified';
+  biosecurityAction: string;
+  createdAt: string;
+}
+
 export interface FarmExtensionState {
   houses: HousingRecord[];
   alerts: FarmAlert[];
@@ -846,6 +914,8 @@ export interface FarmExtensionState {
   marketplace?: MarketplaceState;
   surveillanceZones?: DiseaseSurveillanceZone[];
   diseaseReports?: DiseaseReport[];
+  circularEconomy?: CircularEconomyState;
+  communityNotifications?: CommunityProtectionNotice[];
   activeFarmId?: string;
   registeredFarms?: RegisteredFarm[];
   dailyFarmRecords?: DailyFarmRecord[];

@@ -4,6 +4,8 @@ import type {
   AssetMonitoringReport,
   AuditEvent,
   BiologicalCollateralCertificate,
+  BiogasAssessmentRecord,
+  CommunityProtectionNotice,
   CreditRepayment,
   DailyFarmRecord,
   DataAccessRequest,
@@ -16,6 +18,7 @@ import type {
   FarmSettings,
   FarmState,
   FarmExtensionState,
+  FertilizerListing,
   Flock,
   FlockCycleHistory,
   HealthEvent,
@@ -29,6 +32,7 @@ import type {
   InstitutionIntegrationStatus,
   InstitutionVerificationStatus,
   LocalUser,
+  ManureBatchLog,
   MarketplaceListing,
   MarketplaceOrder,
   MarketplaceOrderStatus,
@@ -44,6 +48,7 @@ import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { SEED_AGRI_CREDIT } from '../finance/agriCredit';
 import { SEED_MARKETPLACE_STATE } from '../market/marketSeed';
 import { SEED_DISEASE_REPORTS } from '../disease/diseaseSeed';
+import { SEED_CIRCULAR_ECONOMY, SEED_COMMUNITY_NOTIFICATIONS } from '../circular/circularSeed';
 import { hydrateExtensionState } from '../api/mockClient';
 
 export type FarmAction =
@@ -130,6 +135,10 @@ export type FarmAction =
   | { type: 'update-house-monitoring'; houseId: string; temperature: number; humidity: number; waterLevelPercent: number; audit: AuditEvent }
   | { type: 'assign-farm-staff'; staff: LocalUser; audit: AuditEvent }
   | { type: 'complete-flock-cycle'; flockId: string; history: FlockCycleHistory; audit: AuditEvent }
+  | { type: 'add-manure-log'; log: ManureBatchLog; audit: AuditEvent }
+  | { type: 'publish-fertilizer-listing'; listing: FertilizerListing; audit: AuditEvent }
+  | { type: 'record-biogas-assessment'; assessment: BiogasAssessmentRecord; audit: AuditEvent }
+  | { type: 'send-community-protection-notice'; notice: CommunityProtectionNotice; audit: AuditEvent }
   | { type: 'hydrate-cloud-state'; snapshot: Partial<FarmState> }
   | { type: 'reset'; state: FarmState };
 
@@ -866,6 +875,59 @@ export function farmReducer(state: FarmState, action: FarmAction): FarmState {
         extension: {
           ...state.extension,
           flockHistory: [action.history, ...existingHistory],
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'add-manure-log': {
+      const circular = state.extension.circularEconomy ?? SEED_CIRCULAR_ECONOMY;
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          circularEconomy: {
+            ...circular,
+            manureLogs: [action.log, ...circular.manureLogs],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'publish-fertilizer-listing': {
+      const circular = state.extension.circularEconomy ?? SEED_CIRCULAR_ECONOMY;
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          circularEconomy: {
+            ...circular,
+            fertilizerListings: [action.listing, ...circular.fertilizerListings],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'record-biogas-assessment': {
+      const circular = state.extension.circularEconomy ?? SEED_CIRCULAR_ECONOMY;
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          circularEconomy: {
+            ...circular,
+            biogasAssessments: [action.assessment, ...circular.biogasAssessments],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'send-community-protection-notice': {
+      const existing = state.extension.communityNotifications ?? SEED_COMMUNITY_NOTIFICATIONS;
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          communityNotifications: [action.notice, ...existing],
         },
         audit: [action.audit, ...state.audit],
       };
