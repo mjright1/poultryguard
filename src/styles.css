@@ -2847,13 +2847,34 @@ select:focus-visible,
   font-weight: 700;
 }
 
-.overview-hero-cta {
+.overview-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
   margin-top: 6px;
+}
+
+.overview-hero-cta {
   border-radius: 999px !important;
   padding: 8px 18px !important;
   background: linear-gradient(90deg, #279d4b 0%, #1c803b 100%) !important;
   border: 0 !important;
   font-weight: 700 !important;
+}
+
+.overview-fcc-btn {
+  border-radius: 999px !important;
+  padding: 8px 16px !important;
+  background: linear-gradient(90deg, #fde047 0%, #f59e0b 100%) !important;
+  color: #3f2204 !important;
+  border: 1px solid rgba(254, 240, 138, 0.9) !important;
+  font-weight: 800 !important;
+  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.34);
+}
+
+.overview-fcc-btn:hover {
+  filter: brightness(1.04);
 }
 
 .overview-hero-checklist {
@@ -3364,6 +3385,22 @@ select:focus-visible,
 .quick-tile--reports {
   background: #eef0fd;
   color: #363aa4;
+}
+
+.quick-tile--fcc {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: linear-gradient(90deg, #fef9c3 0%, #fde68a 52%, #dcfce7 100%);
+  color: #14532d;
+  border: 1px solid #eab308;
+}
+
+.quick-tile-fcc-amt {
+  font-size: 12px;
+  font-weight: 800;
+  color: #92400e;
 }
 
 @media (max-width: 1280px) {

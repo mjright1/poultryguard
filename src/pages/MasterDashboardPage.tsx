@@ -20,6 +20,7 @@ import {
   SearchRegular,
   ShieldCheckmarkRegular,
   ShoppingBagRegular,
+  WalletRegular,
   WarningRegular,
 } from '@fluentui/react-icons';
 import { useMemo, useState } from 'react';
@@ -37,7 +38,7 @@ import { buildMasterDashboardModel } from '../utils/masterDashboardScope';
 type HorizonRange = '1D' | '1W' | '1M' | '1Y' | 'ALL';
 type ActivityFilter = 'all' | 'farm' | 'stakeholder' | 'governance';
 
-function moduleIcon(id: 'vision' | 'localvoice' | 'herbal' | 'connect' | 'marketplace') {
+function moduleIcon(id: 'vision' | 'localvoice' | 'herbal' | 'connect' | 'marketplace' | 'credit-coin') {
   switch (id) {
     case 'vision':
       return <CameraRegular />;
@@ -49,6 +50,8 @@ function moduleIcon(id: 'vision' | 'localvoice' | 'herbal' | 'connect' | 'market
       return <BuildingRegular />;
     case 'marketplace':
       return <ShoppingBagRegular />;
+    case 'credit-coin':
+      return <WalletRegular />;
   }
 }
 

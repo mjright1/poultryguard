@@ -12,6 +12,7 @@ import {
   LocalLanguageRegular,
   ShoppingBagRegular,
   VideoClipRegular,
+  WalletRegular,
 } from '@fluentui/react-icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -19,7 +20,7 @@ import type { CountryCode, Language } from '../api/types';
 import { fetchLiveWeather, readCachedWeather, type LiveWeatherSnapshot, type WeatherIconKind } from '../api/weatherClient';
 import { ValueChainStrip } from '../components/PagePrimitives';
 import { GroupedDualBarChart, type DualBarPoint } from '../components/VisualCharts';
-import { calculateTrustScore } from '../finance/agriCredit';
+import { calculateFccWalletSummary, calculateTrustScore } from '../finance/agriCredit';
 import { LANGUAGE_METADATA, getLanguagesForCountry } from '../i18n/translations';
 import { ROLE_DEFINITIONS } from '../rbac/matrix';
 import { useAuth } from '../state/AuthProvider';
@@ -261,15 +262,25 @@ export function OverviewPage() {
               <div className="overview-hero-content">
                 <h1>Welcome back, {firstName}!</h1>
                 <p className="overview-hero-subtitle">Smarter Poultry Farming with FLOCKORA</p>
-                <Button
-                  appearance="primary"
-                  className="overview-hero-cta"
-                  icon={<ArrowRightRegular />}
-                  iconPosition="after"
-                  onClick={() => navigate('/farms')}
-                >
-                  Explore Your Farm
-                </Button>
+                <div className="overview-hero-actions">
+                  <Button
+                    appearance="primary"
+                    className="overview-hero-cta"
+                    icon={<ArrowRightRegular />}
+                    iconPosition="after"
+                    onClick={() => navigate('/farms')}
+                  >
+                    Explore Your Farm
+                  </Button>
+                  <Button
+                    appearance="secondary"
+                    className="overview-fcc-btn"
+                    icon={<WalletRegular />}
+                    onClick={() => navigate('/credit-coin')}
+                  >
+                    Flockora Credit Coin (FCC)
+                  </Button>
+                </div>
               </div>
               <div className="overview-hero-checklist" aria-label="Farm health indicators">
                 <div className="hero-check-pill">
@@ -538,6 +549,15 @@ export function OverviewPage() {
                 <button type="button" className="quick-tile quick-tile--reports" onClick={() => navigate('/predict')}>
                   <span className="quick-tile-icon"><BookOpenRegular /></span>
                   <span>View Reports</span>
+                </button>
+                <button type="button" className="quick-tile quick-tile--fcc" onClick={() => navigate('/credit-coin')}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <span className="quick-tile-icon"><WalletRegular /></span>
+                    <span>Flockora Credit Coin (FCC)</span>
+                  </span>
+                  <span className="quick-tile-fcc-amt">
+                    {calculateFccWalletSummary(state).remainingCreditFcc.toLocaleString()} FCC →
+                  </span>
                 </button>
               </div>
             </Card>

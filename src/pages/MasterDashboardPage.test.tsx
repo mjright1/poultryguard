@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from '../state/AuthProvider';
 import { FarmProvider } from '../state/FarmProvider';
 import { lightTheme } from '../theme';
 import { MasterDashboardPage } from './MasterDashboardPage';
+import { OverviewPage } from './OverviewPage';
 
 const memoryStorage = new Map<string, string>();
 
@@ -67,14 +68,17 @@ describe('MasterDashboardPage RBAC and all 8 modules', () => {
     expect(screen.getByText('Herbal Network')).toBeTruthy();
     expect(screen.getByText('FLOCKORA Connect')).toBeTruthy();
     expect(screen.getByText('Marketplace')).toBeTruthy();
+    expect(screen.getByText('Flockora Credit Coin')).toBeTruthy();
     expect(screen.getByText('System Health')).toBeTruthy();
     expect(screen.getByText('Recent Activities')).toBeTruthy();
 
+    const fccBtn = screen.getByRole('button', { name: /Flockora Credit Coin \(FCC\)/i }) as HTMLButtonElement;
     const registerBtn = screen.getByRole('button', { name: /Register a Farm/i }) as HTMLButtonElement;
     const addFlockBtn = screen.getByRole('button', { name: /Add a Flock/i }) as HTMLButtonElement;
     const recordEggsBtn = screen.getByRole('button', { name: /Record Eggs/i }) as HTMLButtonElement;
     const analyseBtn = screen.getByRole('button', { name: /Analyse a Video/i }) as HTMLButtonElement;
 
+    expect(fccBtn.disabled).toBe(false);
     expect(registerBtn.disabled).toBe(false);
     expect(addFlockBtn.disabled).toBe(false);
     expect(recordEggsBtn.disabled).toBe(false);
@@ -121,5 +125,27 @@ describe('MasterDashboardPage RBAC and all 8 modules', () => {
     const addFlockBtn = screen.getByRole('button', { name: /Add a Flock/i }) as HTMLButtonElement;
     expect(registerBtn.disabled).toBe(true);
     expect(addFlockBtn.disabled).toBe(false);
+  });
+
+  it('displays Flockora Credit Coin buttons on Farmer Overview landing dashboard (/) and navigates to /credit-coin', () => {
+    render(
+      <FluentProvider theme={lightTheme}>
+        <MemoryRouter initialEntries={['/']}>
+          <AuthProvider>
+            <FarmProvider>
+              <Routes>
+                <Route path="/" element={<OverviewPage />} />
+                <Route path="/credit-coin" element={<div>Credit Coin Route Target</div>} />
+              </Routes>
+            </FarmProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </FluentProvider>,
+    );
+
+    const creditButtons = screen.getAllByRole('button', { name: /Flockora Credit Coin \(FCC\)/i });
+    expect(creditButtons.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(creditButtons[0]!);
+    expect(screen.getByText('Credit Coin Route Target')).toBeTruthy();
   });
 });

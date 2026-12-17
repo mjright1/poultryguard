@@ -1,4 +1,5 @@
 import type { ConnectState, FarmState, HerbalNetworkState, RegisteredFarm } from '../api/types';
+import { calculateFccWalletSummary } from '../finance/agriCredit';
 import { ROLE_DEFINITIONS } from '../rbac/matrix';
 import type {
   ActorSession,
@@ -28,7 +29,7 @@ export interface ScopedAlertItem {
 }
 
 export interface ScopedModuleCard {
-  id: 'vision' | 'localvoice' | 'herbal' | 'connect' | 'marketplace';
+  id: 'vision' | 'localvoice' | 'herbal' | 'connect' | 'marketplace' | 'credit-coin';
   title: string;
   subtitle: string;
   statLabel: string;
@@ -283,6 +284,7 @@ export function buildMasterDashboardModel(params: {
   const approvedHerbsCount = herbs.records.filter(
     (h) => h.reviewStatus === 'approved_for_educational_publication',
   ).length;
+  const fccSummary = calculateFccWalletSummary(state);
 
   const modules: ScopedModuleCard[] = [
     {
@@ -334,6 +336,16 @@ export function buildMasterDashboardModel(params: {
       route: '/market',
       allowed: can('view', 'marketplace').allowed,
       tone: 'teal',
+    },
+    {
+      id: 'credit-coin',
+      title: 'Flockora Credit Coin',
+      subtitle: 'Collateral-Free Loans (1 FCC = UGX 1)',
+      statLabel: 'Available Credit',
+      statValue: `${fccSummary.remainingCreditFcc.toLocaleString()} FCC`,
+      route: '/credit-coin',
+      allowed: can('view', 'local_voice').allowed,
+      tone: 'amber',
     },
   ];
 
@@ -544,8 +556,17 @@ export function buildMasterDashboardModel(params: {
     },
   ];
 
-  // Add role-specific primary quick action when stakeholder is Admin, Vet, Herbal, or Partner
-  if (roleId === 'platform_super_admin') {
+  // Add role-specific primary quick action when stakeholder is Farmer, Admin, Vet, Herbal, or Partner
+  if (roleId === 'farmer' || roleId === 'farm_manager') {
+    quickActions.unshift({
+      id: 'qa-credit-coin',
+      label: 'Flockora Credit Coin (FCC)',
+      description: `${fccSummary.remainingCreditFcc.toLocaleString()} FCC wallet · Apply & buy inputs`,
+      route: '/credit-coin',
+      allowed: true,
+      tone: 'amber',
+    });
+  } else if (roleId === 'platform_super_admin') {
     quickActions.unshift({
       id: 'qa-admin-approve',
       label: 'Approve Pending Users',
