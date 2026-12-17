@@ -43,7 +43,8 @@ import type {
   DiseaseSymptomCategory,
 } from '../api/types';
 import { SEED_COMMUNITY_NOTIFICATIONS } from '../circular/circularSeed';
-import { computeEcosystemAutomation } from '../ecosystem/automationEngine';
+import { computeEcosystemAutomation, REGIONAL_FARM_NODES } from '../ecosystem/automationEngine';
+import { computeSmartProductionAnalytics } from '../production/smartProductionEngine';
 import {
   PREVENTIVE_GUIDANCE_BY_SYMPTOM,
   SEED_DISEASE_REPORTS,
@@ -68,7 +69,7 @@ import { currentTimeLabel, makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
 import { FormError, HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
 
-type DiseaseTab = 'regional' | 'community' | 'own_farm' | 'preventive' | 'herbal_centre';
+type DiseaseTab = 'regional' | 'community' | 'own_farm' | 'preventive' | 'herbal_centre' | 'history';
 
 function assetUrl(path: string): string {
   const base = import.meta.env.BASE_URL || '/';
@@ -168,7 +169,7 @@ export function DiseaseIntelligencePage() {
   const location = inRouter ? useLocation() : null;
   const requestedTab = useMemo<DiseaseTab>(() => {
     const q = new URLSearchParams(location?.search ?? '').get('tab');
-    if (q === 'community' || q === 'own_farm' || q === 'preventive' || q === 'herbal_centre') return q;
+    if (q === 'community' || q === 'own_farm' || q === 'preventive' || q === 'herbal_centre' || q === 'history') return q;
     return 'regional';
   }, [location?.search]);
   const [activeTab, setActiveTab] = useState<DiseaseTab>(requestedTab);
@@ -229,6 +230,7 @@ export function DiseaseIntelligencePage() {
     });
   }, [herbalNetwork.records, showResearchPendingHerbs, herbalRegionFilter, herbalSearch]);
   const automation = useMemo(() => computeEcosystemAutomation(state), [state]);
+  const prodSignals = useMemo(() => computeSmartProductionAnalytics(state), [state]);
   const communityNotices = state.extension.communityNotifications ?? SEED_COMMUNITY_NOTIFICATIONS;
   const nearbyFarmsFiltered = automation.module2DiseaseAndCommunity.nearbyFarmsWithin10Km.filter(
     (n) => n.distanceKm <= communityRadiusKm,
@@ -259,6 +261,48 @@ export function DiseaseIntelligencePage() {
     setFeedback(
       `Community Protection advisory ${noticeId} queued to ${Math.max(1, nearbyFarmsFiltered.length)} nearby registered farm(s) within ${communityRadiusKm} km (strictly marked Suspected Risk until Vet confirmed).`,
     );
+  };
+
+  const handleGenerateSurveillanceReport = () => {
+    const id = makeRecordId('OUTBREAK-RPT').toUpperCase();
+    const rows = [
+      { metric: 'Farm Early-Warning Score', value: `${riskSummary.farmRiskScore}/100 (${riskSummary.farmRiskBand})` },
+      { metric: 'Page 1 Production Activity Index', value: `${prodSignals.flockMovementIndexPercent}% (${prodSignals.flockMovementLabel})` },
+      { metric: 'House Climate (Page 1 IoT)', value: `${prodSignals.avgHouseTempC}°C · ${prodSignals.avgHouseHumidity}% RH · Water ${prodSignals.minWaterLevelPercent}%` },
+      { metric: 'Nearby Registered Farms At Risk (25 km)', value: String(nearbyFarmsFiltered.length) },
+      { metric: 'Suspected Regional Threats (Unverified)', value: String(riskSummary.unverifiedRegionalCount) },
+      { metric: 'Vet / Lab Confirmed Zones', value: String(riskSummary.verifiedThreatCount) },
+      { metric: 'Community Protection Notifications Sent', value: String(communityNotices.length) },
+    ];
+    dispatch({
+      type: 'update-extension',
+      extension: {
+        ...state.extension,
+        reports: [
+          {
+            id,
+            title: `Outbreak Surveillance & Biosecurity Report · ${farmCtx.activeFarmName}`,
+            type: 'Disease Surveillance',
+            period: `Risk Radius ${zoneRadiusFilterKm >= 1000 ? 'All Pilot Corridors' : `${zoneRadiusFilterKm} km`}`,
+            generatedAt: new Date().toLocaleString(),
+            rows,
+          },
+          ...state.extension.reports,
+        ],
+      },
+      audit: makeAudit('Generated outbreak surveillance report', `${id} · ${nearbyFarmsFiltered.length} nearby farms assessed`),
+    });
+    setFeedback(`Outbreak Surveillance Report ${id} generated and logged (distinguishing suspected alerts from Vet-verified diagnoses).`);
+  };
+
+  const handleDownloadOutbreakCsv = (rpt: (typeof state.extension.reports)[number]) => {
+    const esc = (v: string) => `"${v.replace(/"/g, '""').replace(/^[=+\-@]/, "'$&")}"`;
+    const csv = ['Metric,Value', ...rpt.rows.map((r) => `${esc(r.metric)},${esc(r.value)}`)].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `${rpt.id.toLowerCase()}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
   };
 
   const riskSummary = useMemo(
@@ -483,6 +527,23 @@ export function DiseaseIntelligencePage() {
         </Card>
       </section>
 
+      {/* Page 1 Live Production, Movement & IoT Anomaly Feed */}
+      <Card className="panel-card" style={{ background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+        <div className="split-row wrap-row">
+          <div>
+            <strong>Connected Page 1 Telemetry · Smart Poultry Production &amp; Climate Signals</strong>
+            <Caption1 style={{ display: 'block', marginTop: 2 }}>
+              Birds: <strong>{prodSignals.totalBirds.toLocaleString()}</strong> · Flock Movement: <strong>{prodSignals.flockMovementIndexPercent}% ({prodSignals.flockMovementLabel})</strong> · Climate: <strong>{prodSignals.avgHouseTempC}°C / {prodSignals.avgHouseHumidity}% RH</strong> · Page 1 Anomalies: <strong>{prodSignals.unusualChanges.length}</strong>
+            </Caption1>
+          </div>
+          {navigate ? (
+            <Button size="small" appearance="outline" onClick={() => navigate('/smart-production')}>
+              Inspect Page 1 Telemetry →
+            </Button>
+          ) : null}
+        </div>
+      </Card>
+
       {/* Main Split Map + Threat Intelligence & Preventive Action Workspace */}
       <section className="fg-shell" aria-label="Disease Alert & Surveillance Map">
         <header className="fg-topbar">
@@ -533,6 +594,10 @@ export function DiseaseIntelligencePage() {
                     <span className="fg-swatch" style={{ background: '#10b981' }} />
                     <span>Cleared by Vet</span>
                   </span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span className="fg-swatch" style={{ background: '#38bdf8' }} />
+                    <span>Nearby Registered Farms</span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -565,6 +630,21 @@ export function DiseaseIntelligencePage() {
                   </g>
                 );
               })()}
+
+              {/* Nearby Registered Poultry Farm Markers */}
+              {REGIONAL_FARM_NODES.map((node) => {
+                const npt = project(node.latitude, node.longitude);
+                const nx = Math.max(280, Math.min(735, npt.x));
+                const ny = Math.max(40, Math.min(420, npt.y));
+                return (
+                  <g key={node.id}>
+                    <circle cx={nx} cy={ny} r={5.5} fill="#38bdf8" stroke="#0f172a" strokeWidth={1.5} />
+                    <text x={nx + 8} y={ny + 3} fill="#bae6fd" fontSize="9.5" fontWeight="600">
+                      {node.farmName} ({node.birdCapacity})
+                    </text>
+                  </g>
+                );
+              })}
 
               {/* Disease Report Markers & Risk Buffers */}
               {visibleReports.map((rep) => {
@@ -742,6 +822,9 @@ export function DiseaseIntelligencePage() {
             <Tab value="preventive" icon={<ShieldCheckmarkRegular />}>
               Symptom Preventive Guide
             </Tab>
+            <Tab value="history" icon={<BuildingRegular />}>
+              Disease History &amp; Reports <Badge appearance="tint">{allReports.length}</Badge>
+            </Tab>
           </TabList>
 
           {activeTab === 'regional' ? (
@@ -825,9 +908,12 @@ export function DiseaseIntelligencePage() {
             <Card className="panel-card" style={{ background: '#f8fbf9', border: '1px solid #cce3d3' }}>
               <div className="split-row wrap-row">
                 <div>
-                  <strong>Notify Nearby Registered Poultry Farms ({nearbyFarmsFiltered.length} identified within {communityRadiusKm} km)</strong>
+                  <strong>Notify Nearby Registered Poultry Farms &amp; Authorized Vets ({nearbyFarmsFiltered.length} farms within {communityRadiusKm} km)</strong>
                   <Caption1 style={{ display: 'block', marginTop: 2 }}>
-                    Nearby cluster scan: {nearbyFarmsFiltered.map((n) => `${n.farmName} (${n.distanceKm} km)`).join(' · ') || 'Adjust radius to include pilot corridors'}
+                    Nearby farms: {nearbyFarmsFiltered.map((n) => `${n.farmName} (${n.distanceKm} km)`).join(' · ') || 'Adjust radius to include pilot corridors'}
+                  </Caption1>
+                  <Caption1 style={{ display: 'block', marginTop: 2, color: '#166534' }}>
+                    Authorized Veterinary Recipients Queued: Dr. Sarah Kigozi (UG-VET-0442) · District Vet Extension Desk
                   </Caption1>
                 </div>
                 <Dropdown
@@ -1137,6 +1223,69 @@ export function DiseaseIntelligencePage() {
                   ))}
                 </ul>
               </Card>
+            ))}
+          </div>
+        )}
+
+        {activeTab === 'history' && (
+          <div className="page-stack" style={{ marginTop: 14 }}>
+            <div className="split-row wrap-row">
+              <div>
+                <strong>Poultry Disease Identification Reference &amp; Outbreak Monitoring Reports</strong>
+                <Caption1 style={{ display: 'block' }}>
+                  Maintains chronological surveillance history, veterinary verification audit status, and exportable outbreak reports.
+                </Caption1>
+              </div>
+              <Button appearance="primary" onClick={handleGenerateSurveillanceReport}>
+                Generate Outbreak Surveillance Report
+              </Button>
+            </div>
+
+            <div className="lv-topic-grid">
+              <Card className="panel-card">
+                <strong>Newcastle Disease (Suspected Indicator Profile)</strong>
+                <Caption1 style={{ display: 'block', marginTop: 4 }}>
+                  Key Signs: Greenish watery droppings, gasping, twisted neck/torticollis, rapid egg drop. Action: Immediate quarantine + Vet swab lab assay + cold-chain Lasota/I-2 audit.
+                </Caption1>
+              </Card>
+              <Card className="panel-card">
+                <strong>Coccidiosis / Eimeria (Suspected Indicator Profile)</strong>
+                <Caption1 style={{ display: 'block', marginTop: 4 }}>
+                  Key Signs: Bloody/mucoid droppings on damp litter, ruffled feathers, feed decline. Action: Dry wet litter + fecal microscopy by licensed Vet before anticoccidial dosing.
+                </Caption1>
+              </Card>
+              <Card className="panel-card">
+                <strong>Gumboro / IBD (Suspected Indicator Profile)</strong>
+                <Caption1 style={{ display: 'block', marginTop: 4 }}>
+                  Key Signs: Grower chick huddling, soiled vent feathers, sudden acute chick loss. Action: Isolate affected brooder pen + Vet post-mortem bursal verification.
+                </Caption1>
+              </Card>
+            </div>
+
+            <div className="expanded-list">
+              {allReports.map((rep) => (
+                <div className="expanded-list-item" key={`hist-${rep.id}`}>
+                  <div>
+                    <strong>{rep.title}</strong>
+                    <small>{rep.district} · {rep.reportedAt} · Affected: {rep.affectedBirds} · Mortality: {rep.mortalityReported}</small>
+                  </div>
+                  <Badge appearance="filled" color={statusBadgeProps(rep.verificationStatus).color}>
+                    {statusBadgeProps(rep.verificationStatus).label}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+
+            {state.extension.reports.filter((r) => r.type === 'Disease Surveillance').map((rpt) => (
+              <div className="expanded-list-item" key={rpt.id}>
+                <div>
+                  <strong>{rpt.title} ({rpt.period})</strong>
+                  <small>Generated {rpt.generatedAt} · {rpt.rows.length} surveillance indicators</small>
+                </div>
+                <Button size="small" appearance="secondary" onClick={() => handleDownloadOutbreakCsv(rpt)}>
+                  Export Outbreak CSV
+                </Button>
+              </div>
             ))}
           </div>
         )}

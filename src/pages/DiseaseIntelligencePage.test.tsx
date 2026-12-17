@@ -160,11 +160,18 @@ describe('FLOCKORA Disease Intelligence Centre', () => {
     fireEvent.click(await screen.findByRole('option', { name: /Fort Portal \(Kabarole\)/i }));
     expect(await screen.findByText(/Azadirachta indica/i)).toBeInTheDocument();
 
-    // Own-farm photo symptom pre-screen check
+    // Own-farm photo symptom pre-screen check + connected Page 1 telemetry banner
+    expect(screen.getByText(/Connected Page 1 Telemetry · Smart Poultry Production & Climate Signals/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Own-Farm Signals & Sensors/i }));
     const fileInput = await screen.findByLabelText(/Upload poultry symptom photo or video/i);
     const mockFile = new File(['mock-img'], 'chick-eye.jpg', { type: 'image/jpeg' });
     fireEvent.change(fileInput, { target: { files: [mockFile] } });
     expect(await screen.findByText(/Attached "chick-eye\.jpg"/i)).toBeInTheDocument();
-  }, 15000);
+
+    // Disease History & Outbreak Reports tab + report generation
+    fireEvent.click(screen.getByRole('tab', { name: /Disease History & Reports/i }));
+    expect(await screen.findByText(/Newcastle Disease \(Suspected Indicator Profile\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Generate Outbreak Surveillance Report/i }));
+    expect(await screen.findByRole('button', { name: /Export Outbreak CSV/i })).toBeInTheDocument();
+  }, 20000);
 });
