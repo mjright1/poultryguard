@@ -3053,8 +3053,34 @@ select:focus-visible,
 
 .overview-five-models-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.overview-five-models-grid .feature-portal-card {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.overview-five-models-grid .feature-card-top {
+  display: flex;
+  align-items: flex-start;
   gap: 12px;
+  min-width: 0;
+}
+
+.overview-five-models-grid .feature-portal-art {
+  width: 56px;
+  height: 56px;
+  mix-blend-mode: normal;
+}
+
+.overview-five-models-grid .feature-lang-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 .automation-loop-banner {

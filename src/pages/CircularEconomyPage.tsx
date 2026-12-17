@@ -161,7 +161,7 @@ export function CircularEconomyPage() {
         description={`Linked to ${circularMetrics.totalBirds.toLocaleString()} live birds (${farmCtx.activeFarmName}) — refreshes compost, biogas, and CO₂e mitigation figures continuously as flock counts update.`}
         statusLabel={`${circularMetrics.estimatedBiogasM3Day} m³/day Biogas Est.`}
         statusDetail={`${circularMetrics.estimatedDailyManureKg} kg/day manure · Continuous loop`}
-        heroImage="images/farm-garden.jpg"
+        heroImage="images/hero-chickens.jpg"
         primaryAction={
           <Button appearance="primary" onClick={() => setActiveTab('manure')}>
             Record Manure Harvest
