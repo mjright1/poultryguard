@@ -53,6 +53,9 @@ import {
   type HerbalAssistantResponse,
 } from '../herbal/herbalAssistant';
 import { HERBAL_REVIEW_STATUS_META, SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
+import { SEED_DISEASE_REPORTS, SYMPTOM_CATEGORY_LABELS } from '../disease/diseaseSeed';
+import { fetchBackendHealth, getApiBaseUrl, type BackendHealthStatus } from '../api/backendClient';
+import { getHuaweiServiceStatuses } from '../cloud/huaweiAdapters';
 import {
   ALL_ACTIVE_LANGUAGES,
   LANGUAGE_METADATA,
@@ -173,6 +176,34 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
+  // Page 3: Searchable Database, Category/Region Filters, Gallery & Offline Pack
+  const [repoSearch, setRepoSearch] = useState('');
+  const [repoCategory, setRepoCategory] = useState<'all' | 'digestive' | 'biosecurity' | 'nutrition'>('all');
+  const [repoRegion, setRepoRegion] = useState<'all' | 'Fort Portal' | 'Wakiso'>('all');
+  const [offlinePackSavedAt, setOfflinePackSavedAt] = useState<string | null>(() => {
+    try {
+      const raw = window.localStorage.getItem('flockora-herbal-offline-pack-v1');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { savedAt?: string };
+      return parsed.savedAt ?? null;
+    } catch {
+      return null;
+    }
+  });
+  const [backendHealth, setBackendHealth] = useState<BackendHealthStatus | null>(null);
+  const obsStatus = getHuaweiServiceStatuses().find((s) => s.id === 'obs');
+
+  useEffect(() => {
+    if (!getApiBaseUrl()) return;
+    let cancelled = false;
+    void fetchBackendHealth().then((status) => {
+      if (!cancelled) setBackendHealth(status);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Multilingual Voice + Image Herbal AI Assistant state (#11)
   const [assistantQuery, setAssistantQuery] = useState('');
   const [assistantListening, setAssistantListening] = useState(false);
@@ -247,6 +278,50 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
     if (canSubmitHerb || canReviewHerb) return herbal.records;
     return herbal.records.filter((r) => r.reviewStatus === 'approved_for_educational_publication');
   }, [herbal.records, canSubmitHerb, canReviewHerb]);
+
+  const filteredRepositoryRecords = useMemo(() => {
+    return visibleRecords.filter((rec) => {
+      if (repoRegion !== 'all') {
+        const reg = (rec.availabilityRegion ?? 'Wakiso & Kampala').toLowerCase();
+        if (!reg.includes(repoRegion.toLowerCase())) return false;
+      }
+      if (repoCategory !== 'all') {
+        const hay = `${rec.commonName} ${rec.keywords.join(' ')} ${rec.traditionalReportedUses.en ?? ''}`.toLowerCase();
+        if (repoCategory === 'digestive' && !hay.includes('gut') && !hay.includes('water') && !hay.includes('aloe') && !hay.includes('kigaji')) return false;
+        if (repoCategory === 'biosecurity' && !hay.includes('biosecurity') && !hay.includes('neem') && !hay.includes('mite') && !hay.includes('hygiene')) return false;
+        if (repoCategory === 'nutrition' && !hay.includes('nutrition') && !hay.includes('protein') && !hay.includes('moringa')) return false;
+      }
+      const q = repoSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        rec.commonName.toLowerCase().includes(q)
+        || rec.scientificName.toLowerCase().includes(q)
+        || Object.values(rec.localNames).some((n) => n?.toLowerCase().includes(q))
+        || rec.plantPartsUsed.some((p) => p.toLowerCase().includes(q))
+        || rec.keywords.some((k) => k.toLowerCase().includes(q))
+      );
+    });
+  }, [visibleRecords, repoRegion, repoCategory, repoSearch]);
+
+  const page2DiseaseAlerts = useMemo(
+    () => (state.extension.diseaseReports ?? SEED_DISEASE_REPORTS).slice(0, 3),
+    [state.extension.diseaseReports],
+  );
+
+  const handleSaveOfflineHerbalPack = () => {
+    const approved = herbal.records.filter((r) => r.reviewStatus === 'approved_for_educational_publication');
+    const savedAt = `${new Date().toLocaleDateString()} · ${currentTimeLabel()}`;
+    try {
+      window.localStorage.setItem(
+        'flockora-herbal-offline-pack-v1',
+        JSON.stringify({ savedAt, language, count: approved.length, records: approved }),
+      );
+    } catch {
+      // Ignore storage quota issues in constrained environments
+    }
+    setOfflinePackSavedAt(savedAt);
+    setFeedback(`Saved Offline Herbal Reference Pack (${approved.length} approved records in ${langMeta.label}) for offline field access.`);
+  };
 
   const visibleProducts = useMemo(() => {
     if (canCreateProduct || canApproveProduct || canSubmitHerb) return herbal.products;
@@ -940,21 +1015,155 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
                 <Caption1>Peer-reviewed findings separated from unproven cure or dosage claims.</Caption1>
               </div>
               <div className="hn-trio-tile hn-trio-tile--safety">
-                <strong>3. LocalVoice &amp; Vet Safeguards</strong>
-                <Caption1>Accessible in {langMeta.label} ({langMeta.nativeName}) with audio readback.</Caption1>
+                <strong>3. LocalVoice &amp; Offline Access</strong>
+                <Caption1>
+                  {langMeta.label} ({langMeta.nativeName}) · {backendHealth?.reachable ? `Huawei Cloud (${backendHealth.obs_mode === 'huawei_obs' ? 'OBS' : 'Local'})` : (obsStatus?.modeLabel ?? 'Offline Pack Ready')}
+                </Caption1>
               </div>
             </div>
 
-            <div className="record-list">
-              {visibleRecords.map((rec) => {
+            {/* Connected Page 2 Disease Signals + Offline Download Bar */}
+            <Card className="content-card" style={{ background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+              <div className="split-row wrap-row">
+                <div>
+                  <strong>Connected Page 2 Disease Context &amp; Offline Knowledge Pack</strong>
+                  <Caption1 style={{ display: 'block', marginTop: 2 }}>
+                    Active alerts from Disease Surveillance: {page2DiseaseAlerts.map((d) => `${SYMPTOM_CATEGORY_LABELS[d.symptomCategory]}`).join(' · ')}
+                  </Caption1>
+                  {offlinePackSavedAt ? (
+                    <Caption1 style={{ display: 'block', marginTop: 2, color: '#166534', fontWeight: 600 }}>
+                      Saved Offline ({offlinePackSavedAt}) — available without internet connection.
+                    </Caption1>
+                  ) : null}
+                </div>
+                <div className="row-actions">
+                  <Button size="small" appearance="primary" onClick={handleSaveOfflineHerbalPack}>
+                    {offlinePackSavedAt ? 'Update Offline Pack' : 'Save Offline Knowledge Pack'}
+                  </Button>
+                  {navigate ? (
+                    <Button size="small" appearance="outline" onClick={() => navigate('/disease-intelligence')}>
+                      Open Page 2 Surveillance →
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            </Card>
+
+            {/* Botanical Image Gallery & Searchable Category/Region Controls */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }} aria-label="Verified Herb Image Gallery">
+              {visibleRecords.filter((r) => r.imageUrl).map((gal) => (
+                <button
+                  key={`gal-${gal.id}`}
+                  type="button"
+                  onClick={() => setRepoSearch(gal.commonName.split('/')[0]!.trim())}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: 8,
+                    borderRadius: 10,
+                    border: '1px solid #dbe5de',
+                    background: '#ffffff',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <img
+                    src={assetUrl(gal.imageUrl || 'images/card-herbs.jpg')}
+                    alt={`${gal.commonName} (${gal.scientificName})`}
+                    style={{ width: 44, height: 44, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ display: 'block', fontSize: 12.5 }}>{gal.localNames[language] || gal.commonName}</strong>
+                    <small style={{ display: 'block', fontSize: 11, color: '#475569' }}><em>{gal.scientificName}</em></small>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="filters-row" style={{ alignItems: 'end' }}>
+              <Field label="Search herbs, scientific names, parts or uses">
+                <Input
+                  value={repoSearch}
+                  onChange={(_, d) => setRepoSearch(d.value)}
+                  placeholder="e.g. Kigaji, Azadirachta indica, Moringa, leaves..."
+                />
+              </Field>
+              <Field label="Herb Category">
+                <Dropdown
+                  aria-label="Filter herbs by category"
+                  value={
+                    repoCategory === 'all'
+                      ? 'All Categories'
+                      : repoCategory === 'digestive'
+                        ? 'Gut & Digestive Support'
+                        : repoCategory === 'biosecurity'
+                          ? 'Biosecurity & Sanitation'
+                          : 'Nutritional Leaf Supplement'
+                  }
+                  selectedOptions={[repoCategory]}
+                  onOptionSelect={(_, d) => {
+                    if (d.optionValue) setRepoCategory(d.optionValue as typeof repoCategory);
+                  }}
+                >
+                  <Option value="all" text="All Categories">All Categories</Option>
+                  <Option value="digestive" text="Gut & Digestive Support">Gut &amp; Digestive Support</Option>
+                  <Option value="biosecurity" text="Biosecurity & Sanitation">Biosecurity &amp; Sanitation</Option>
+                  <Option value="nutrition" text="Nutritional Leaf Supplement">Nutritional Leaf Supplement</Option>
+                </Dropdown>
+              </Field>
+              <Field label="Availability Region">
+                <Dropdown
+                  aria-label="Filter herbs by availability region"
+                  value={
+                    repoRegion === 'all'
+                      ? 'All Regions'
+                      : repoRegion === 'Fort Portal'
+                        ? 'Fort Portal (Kabarole) & Western'
+                        : 'Wakiso & Kampala'
+                  }
+                  selectedOptions={[repoRegion]}
+                  onOptionSelect={(_, d) => {
+                    if (d.optionValue) setRepoRegion(d.optionValue as typeof repoRegion);
+                  }}
+                >
+                  <Option value="all" text="All Regions">All Regions</Option>
+                  <Option value="Fort Portal" text="Fort Portal (Kabarole) & Western">Fort Portal (Kabarole) &amp; Western</Option>
+                  <Option value="Wakiso" text="Wakiso & Kampala">Wakiso &amp; Kampala</Option>
+                </Dropdown>
+              </Field>
+            </div>
+
+            <div className="record-list" aria-label="Filtered herbal knowledge results">
+              {filteredRepositoryRecords.map((rec) => {
                 const statusMeta = HERBAL_REVIEW_STATUS_META[rec.reviewStatus];
+                const isScientificSupport =
+                  rec.reviewStatus === 'approved_for_educational_publication' &&
+                  rec.scientificValidationLevel !== 'traditional_requires_research';
                 const localizedTrad = resolveLocalizedText(language, rec.traditionalReportedUses).text;
                 const localizedSafety = resolveLocalizedText(language, rec.safetyInformation).text;
                 const localizedVet = resolveLocalizedText(language, rec.veterinaryGuidance).text;
                 return (
                   <Card key={rec.id} className="content-card">
                     <div className="row-title">
-                      <Title3>{rec.commonName} (<em>{rec.scientificName}</em>)</Title3>
+                      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                        <img
+                          src={assetUrl(rec.imageUrl || 'images/card-herbs.jpg')}
+                          alt={`${rec.commonName} (${rec.scientificName})`}
+                          style={{ width: 64, height: 64, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }}
+                        />
+                        <div>
+                          <Title3>{rec.commonName} (<em>{rec.scientificName}</em>)</Title3>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                            <Badge appearance="filled" color={isScientificSupport ? 'success' : 'warning'} style={{ height: 'auto', padding: '2px 8px' }}>
+                              {isScientificSupport ? 'Scientifically Supported Educational Reference' : 'Traditional Practice — Requires Research'}
+                            </Badge>
+                            <Badge appearance="tint" color="informative">
+                              {rec.availabilityRegion ?? 'Wakiso & Kampala'} · {rec.availabilityStatus ?? 'Locally available'}
+                            </Badge>
+                          </div>
+                        </div>
+                      </div>
                       <div className="row-actions">
                         <Button
                           size="small"
@@ -971,7 +1180,7 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
                       Local names: EN={rec.localNames.en ?? '—'} · LG={rec.localNames.lg ?? '—'} · NYN={rec.localNames.nyn ?? '—'} · TTJ={rec.localNames.ttj ?? '—'}
                     </Caption1>
                     <Caption1>
-                      Contributor: {rec.contributorName} · Parts used: {rec.plantPartsUsed.join(', ') || 'Not specified'} · Updated {rec.updatedAt}
+                      Contributor: {rec.contributorName} · Parts &amp; prep focus: {rec.plantPartsUsed.join(', ') || 'Not specified'} · Updated {rec.updatedAt}
                     </Caption1>
                     <Body1 style={{ marginTop: 6 }}><strong>Plant description:</strong> {rec.plantDescription}</Body1>
                     <div className="hn-knowledge-trio" style={{ marginTop: 8 }}>
@@ -1011,6 +1220,16 @@ export function HerbalNetworkPage({ mode = 'portal' }: { mode?: 'portal' | 'farm
                 );
               })}
             </div>
+
+            {/* Approved Herbal Suppliers, Researchers & Veterinary Experts Directory */}
+            <Card className="content-card" style={{ background: '#f6fcf8', border: '1px solid #cce3d3' }}>
+              <strong>Connected Herbal Suppliers, Research Institutions &amp; Veterinary Reviewers</strong>
+              <Caption1 style={{ display: 'block', marginTop: 4 }}>
+                Suppliers: {herbal.profiles.map((p) => `${p.name} (${p.region})`).join(' · ')} ·
+                Research Leads: Makerere University Animal Science, UNCRI, Mountains of the Moon University (Fort Portal) ·
+                Veterinary Review: Dr. Sarah Kigozi (Reg. UG-VET-0442)
+              </Caption1>
+            </Card>
           </div>
         ) : null}
 

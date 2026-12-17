@@ -1,5 +1,5 @@
 import { FluentProvider } from '@fluentui/react-components';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { recommendHerbsForCondition } from '../herbal/herbalAssistant';
@@ -121,6 +121,58 @@ describe('HerbalNetworkPage & Multilingual Herbal AI Assistant', () => {
     await waitFor(() => {
       expect(screen.getAllByText(/MRG-2026-12A/i).length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText(/Processing Method:/i)).toBeInTheDocument();
+    });
+  });
+
+  it('supports Page 3 searchable gallery, category/region filters, Page 2 disease links, offline pack & expert directory', async () => {
+    window.localStorage.removeItem('flockora-herbal-offline-pack-v1');
+
+    render(
+      <FluentProvider theme={lightTheme}>
+        <MemoryRouter>
+          <AuthProvider>
+            <FarmProvider>
+              <HerbalNetworkPage mode="farmer" />
+            </FarmProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </FluentProvider>,
+    );
+
+    expect(screen.getByLabelText('Verified Herb Image Gallery')).toBeInTheDocument();
+    expect(screen.getByText(/Connected Page 2 Disease Context & Offline Knowledge Pack/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Connected Herbal Suppliers, Research Institutions & Veterinary Reviewers/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Offline Knowledge Pack/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Saved Offline Herbal Reference Pack/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Update Offline Pack/i })).toBeInTheDocument();
+      expect(window.localStorage.getItem('flockora-herbal-offline-pack-v1')).toBeTruthy();
+    });
+
+    const resultsList = screen.getByLabelText('Filtered herbal knowledge results');
+    const searchInput = screen.getByPlaceholderText(/e\.g\. Kigaji, Azadirachta indica, Moringa, leaves\.\.\./i);
+    fireEvent.change(searchInput, { target: { value: 'Azadirachta indica' } });
+
+    await waitFor(() => {
+      expect(within(resultsList).getAllByText(/Azadirachta indica/i).length).toBeGreaterThanOrEqual(1);
+      expect(within(resultsList).queryByText(/Aloe barbadensis/i)).not.toBeInTheDocument();
+    });
+
+    fireEvent.change(searchInput, { target: { value: '' } });
+
+    fireEvent.click(screen.getByLabelText('Filter herbs by category'));
+    fireEvent.click(screen.getByRole('option', { name: /Biosecurity & Sanitation/i }));
+    fireEvent.click(screen.getByLabelText('Filter herbs by availability region'));
+    fireEvent.click(screen.getByRole('option', { name: /Fort Portal \(Kabarole\) & Western/i }));
+
+    await waitFor(() => {
+      expect(within(resultsList).getAllByText(/Azadirachta indica/i).length).toBeGreaterThanOrEqual(1);
+      expect(within(resultsList).queryByText(/Aloe barbadensis/i)).not.toBeInTheDocument();
+      expect(within(resultsList).queryByText(/Vernonia amygdalina/i)).not.toBeInTheDocument();
     });
   });
 });
