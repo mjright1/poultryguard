@@ -44,6 +44,7 @@ import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { SEED_AGRI_CREDIT } from '../finance/agriCredit';
 import { SEED_MARKETPLACE_STATE } from '../market/marketSeed';
 import { SEED_DISEASE_REPORTS } from '../disease/diseaseSeed';
+import { hydrateExtensionState } from '../api/mockClient';
 
 export type FarmAction =
   | { type: 'add-flock'; flock: Flock }
@@ -874,6 +875,9 @@ export function farmReducer(state: FarmState, action: FarmAction): FarmState {
       return {
         ...state,
         ...incoming,
+        extension: incoming.extension
+          ? hydrateExtensionState(incoming.extension, state.extension)
+          : state.extension,
         settings: state.settings,
         syncQueue: state.syncQueue,
       };

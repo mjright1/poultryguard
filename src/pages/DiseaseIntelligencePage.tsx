@@ -641,6 +641,7 @@ export function DiseaseIntelligencePage() {
           <TabList
             selectedValue={activeTab}
             onTabSelect={(_, d) => setActiveTab(d.value as DiseaseTab)}
+            style={{ flexWrap: 'wrap', gap: 4 }}
           >
             <Tab value="regional" icon={<GlobeLocationRegular />}>
               Regional Shared Alerts <Badge appearance="tint">{regionalReports.length}</Badge>
@@ -884,12 +885,20 @@ export function DiseaseIntelligencePage() {
                           <em>{rec.scientificName}</em> · {rec.availabilityRegion ?? 'Wakiso & Kampala'}
                         </Caption1>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          <Badge appearance="filled" color={isScientificSupport ? 'success' : 'warning'}>
+                          <Badge
+                            appearance="filled"
+                            color={isScientificSupport ? 'success' : 'warning'}
+                            style={{ height: 'auto', minHeight: 22, padding: '3px 8px', lineHeight: 1.3, whiteSpace: 'normal', textAlign: 'left' }}
+                          >
                             {isScientificSupport
                               ? 'Research-Supported Education Note'
                               : 'Traditional Practice — Requires Further Research'}
                           </Badge>
-                          <Badge appearance="tint" color="informative">
+                          <Badge
+                            appearance="tint"
+                            color="informative"
+                            style={{ height: 'auto', minHeight: 22, padding: '3px 8px', lineHeight: 1.3, whiteSpace: 'normal', textAlign: 'left' }}
+                          >
                             {rec.availabilityStatus ?? 'Locally available'}
                           </Badge>
                         </div>

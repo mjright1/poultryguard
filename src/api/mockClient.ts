@@ -2,6 +2,7 @@ import type { ApiClient, FarmExtensionState, FarmState } from './types';
 import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
 import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { SEED_AGRI_CREDIT } from '../finance/agriCredit';
+import { SEED_DISEASE_REPORTS } from '../disease/diseaseSeed';
 import { isSupportedLanguage } from '../i18n/translations';
 
 const STORAGE_KEY = 'poultryguard-state';
@@ -282,6 +283,74 @@ function isFarmStateBase(value: unknown): value is Omit<FarmState, 'extension'> 
     && typeof candidate.settings.farmName === 'string';
 }
 
+function mergeSeedRecordsById<T extends { id: string }>(
+  existing: T[] | undefined,
+  seed: T[],
+  backfill?: (cur: T, ref: T) => T,
+): T[] {
+  const list = Array.isArray(existing) ? existing : [];
+  const seedById = new Map(seed.map((item) => [item.id, item]));
+  const seen = new Set<string>();
+  const merged = list.map((item) => {
+    seen.add(item.id);
+    const ref = seedById.get(item.id);
+    return ref && backfill ? backfill(item, ref) : item;
+  });
+  for (const ref of seed) {
+    if (!seen.has(ref.id)) merged.push(structuredClone(ref));
+  }
+  return merged;
+}
+
+export function hydrateExtensionState(ext: FarmExtensionState, fallbackExt: FarmExtensionState): FarmExtensionState {
+  const storedHerbal = ext.herbalNetwork;
+  const mergedHerbalRecords = mergeSeedRecordsById(
+    storedHerbal?.records,
+    SEED_HERBAL_NETWORK.records,
+    (cur, ref) => ({
+      ...cur,
+      imageUrl: cur.imageUrl ?? ref.imageUrl,
+      availabilityRegion: cur.availabilityRegion ?? ref.availabilityRegion,
+      availabilityStatus: cur.availabilityStatus ?? ref.availabilityStatus,
+      scientificValidationLevel: cur.scientificValidationLevel ?? ref.scientificValidationLevel,
+      traditionalReportedUses: { ...ref.traditionalReportedUses, ...cur.traditionalReportedUses },
+      safetyInformation: { ...ref.safetyInformation, ...cur.safetyInformation },
+      veterinaryGuidance: { ...ref.veterinaryGuidance, ...cur.veterinaryGuidance },
+      localNames: { ...ref.localNames, ...cur.localNames },
+    }),
+  );
+
+  const storedConnect = ext.connect ?? SEED_CONNECT_STATE;
+  const mergedOrganizations = mergeSeedRecordsById(storedConnect.organizations, SEED_CONNECT_STATE.organizations);
+
+  const storedCredit = ext.agriCredit ?? SEED_AGRI_CREDIT;
+  const mergedCredit = {
+    ...SEED_AGRI_CREDIT,
+    ...storedCredit,
+    valuationRules: storedCredit.valuationRules ?? SEED_AGRI_CREDIT.valuationRules,
+    monitoringReports: storedCredit.monitoringReports ?? [],
+  };
+
+  return {
+    ...ext,
+    activeFarmId: ext.activeFarmId ?? fallbackExt.activeFarmId,
+    registeredFarms: ext.registeredFarms ?? fallbackExt.registeredFarms,
+    dailyFarmRecords: ext.dailyFarmRecords ?? fallbackExt.dailyFarmRecords,
+    flockHistory: ext.flockHistory ?? fallbackExt.flockHistory,
+    herbalNetwork: {
+      ...(storedHerbal ?? SEED_HERBAL_NETWORK),
+      records: mergedHerbalRecords,
+    },
+    connect: {
+      ...storedConnect,
+      organizations: mergedOrganizations,
+    },
+    diseaseReports: mergeSeedRecordsById(ext.diseaseReports, SEED_DISEASE_REPORTS),
+    agriCredit: mergedCredit,
+    users: ext.users.map((u) => (u.name === 'Joseph Mukasa' ? { ...u, name: 'Samuel Wasswa' } : u)),
+  };
+}
+
 export const mockClient: ApiClient = {
   createInitialState,
   loadState() {
@@ -298,16 +367,7 @@ export const mockClient: ApiClient = {
               country: stored.settings.country ?? 'UG',
               language: normalizeLanguage(stored.settings.language),
             },
-            extension: {
-              ...stored.extension,
-              activeFarmId: stored.extension.activeFarmId ?? fallbackExt.activeFarmId,
-              registeredFarms: stored.extension.registeredFarms ?? fallbackExt.registeredFarms,
-              dailyFarmRecords: stored.extension.dailyFarmRecords ?? fallbackExt.dailyFarmRecords,
-              flockHistory: stored.extension.flockHistory ?? fallbackExt.flockHistory,
-              users: stored.extension.users.map((u) =>
-                u.name === 'Joseph Mukasa' ? { ...u, name: 'Samuel Wasswa' } : u,
-              ),
-            },
+            extension: hydrateExtensionState(stored.extension, fallbackExt),
           };
         }
         if (isFarmStateBase(stored)) {
