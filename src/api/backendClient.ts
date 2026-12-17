@@ -206,6 +206,62 @@ export async function fetchBackendHerbalRemedies() {
   return fetchBackendJson<Array<Record<string, unknown>>>('/api/v1/herbal/remedies');
 }
 
+export interface VisionAnalyzeResponse {
+  id: string;
+  mode: 'flock_vision' | 'egg_vision';
+  original_detected_count: number;
+  uncertain_detections: number;
+  average_confidence: number;
+  anomaly_detected: boolean;
+  scene_classification: string;
+  model_version: string;
+  status_message: string;
+  storage: { mode: string; uri: string };
+  sample_frames: Array<{
+    frame_index: number;
+    timestamp_sec: number;
+    boxes: Array<{
+      track_id: string;
+      label: string;
+      confidence: number;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      uncertain: boolean;
+      crossed_line?: boolean;
+    }>;
+  }>;
+}
+
+export async function analyzeVisionFrameWithBackend(
+  file: File,
+  params: {
+    mode: 'flock_vision' | 'egg_vision';
+    farmId: string;
+    farmName: string;
+    houseId: string;
+    houseName: string;
+  },
+): Promise<VisionAnalyzeResponse | null> {
+  const baseUrl = getApiBaseUrl();
+  if (!isFetchAllowed(baseUrl)) return null;
+
+  const form = new FormData();
+  form.append('file', file);
+  form.append('mode', params.mode);
+  form.append('farm_id', params.farmId);
+  form.append('farm_name', params.farmName);
+  form.append('house_id', params.houseId);
+  form.append('house_name', params.houseName);
+
+  const res = await fetchBackendJson<VisionAnalyzeResponse>('/api/v1/vision/analyze', {
+    method: 'POST',
+    body: form,
+  });
+  return res.ok && res.data ? res.data : null;
+}
+
 export async function postBackendCreditApplication(payload: {
   id: string;
   certificate_id: string;

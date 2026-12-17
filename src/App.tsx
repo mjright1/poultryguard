@@ -8,6 +8,7 @@ import { FarmProvider } from './state/FarmProvider';
 import { Body1, Skeleton, SkeletonItem } from '@fluentui/react-components';
 
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((module) => ({ default: module.OverviewPage })));
+const SmartProductionPage = lazy(() => import('./pages/SmartProductionPage').then((module) => ({ default: module.SmartProductionPage })));
 const MasterDashboardPage = lazy(() => import('./pages/MasterDashboardPage').then((module) => ({ default: module.MasterDashboardPage })));
 const FarmManagementPage = lazy(() => import('./pages/FarmManagementPage').then((module) => ({ default: module.FarmManagementPage })));
 const FlocksPage = lazy(() => import('./pages/FlocksPage').then((module) => ({ default: module.FlocksPage })));
@@ -63,6 +64,7 @@ export default function App() {
               <Route path="/" element={<HomeRouter />} />
               <Route path="/auth" element={<AuthPage />} />
               <Route path="/overview" element={<ProtectedRoute resource="farm_records"><OverviewPage /></ProtectedRoute>} />
+              <Route path="/smart-production" element={<ProtectedRoute resource="farm_records"><SmartProductionPage /></ProtectedRoute>} />
               <Route path="/master-dashboard" element={<ProtectedRoute resource="local_voice"><MasterDashboardPage /></ProtectedRoute>} />
               <Route path="/dashboard" element={<ProtectedRoute resource="local_voice"><MasterDashboardPage /></ProtectedRoute>} />
               <Route path="/farms/:section?" element={<ProtectedRoute resource="farm_records"><FarmManagementPage /></ProtectedRoute>} />

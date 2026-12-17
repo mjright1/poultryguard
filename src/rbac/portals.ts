@@ -47,6 +47,7 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         label: '1. Smart Poultry Production & CV',
         items: [
           { id: 'overview', label: 'Overview & Automation', translationKey: 'overview', route: '/', requiredResource: 'farm_records', requiredAction: 'view' },
+          { id: 'smart-production', label: 'Smart Production & CV Hub', route: '/smart-production', requiredResource: 'farm_records', requiredAction: 'view' },
           { id: 'master-dashboard', label: 'Master Dashboard', route: '/master-dashboard', requiredResource: 'local_voice', requiredAction: 'view' },
           { id: 'farms', label: 'Farm Management & Houses', route: '/farms', requiredResource: 'farm_records', requiredAction: 'view' },
           { id: 'flocks', label: 'Flocks', translationKey: 'flocks', route: '/flocks', requiredResource: 'flock_records', requiredAction: 'view' },

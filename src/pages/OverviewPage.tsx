@@ -403,7 +403,7 @@ export function OverviewPage() {
                   className="feature-btn feature-btn--blue"
                   icon={<ArrowRightRegular />}
                   iconPosition="after"
-                  onClick={() => navigate('/vision')}
+                  onClick={() => navigate('/smart-production')}
                 >
                   Open
                 </Button>
