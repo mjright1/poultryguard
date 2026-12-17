@@ -31,6 +31,13 @@ import {
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { EmergencyNeedCategory } from '../api/types';
+import {
+  fetchBackendHealth,
+  getApiBaseUrl,
+  patchBackendCreditDecision,
+  postBackendCreditApplication,
+  type BackendHealthStatus,
+} from '../api/backendClient';
 import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import {
   DEFAULT_VALUATION_RULES,
@@ -197,6 +204,18 @@ export function FlockoraCreditCoinPage() {
   const [repayRef, setRepayRef] = useState(state.eggs[0]?.id ?? 'EGG-BATCH-AUTO');
   const [repayAmount, setRepayAmount] = useState(String(Math.max(50000, summary.outstandingCreditUsedFcc || 150000)));
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [backendHealth, setBackendHealth] = useState<BackendHealthStatus | null>(null);
+
+  useEffect(() => {
+    if (!getApiBaseUrl()) return;
+    let cancelled = false;
+    void fetchBackendHealth().then((status) => {
+      if (!cancelled) setBackendHealth(status);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const latestCert = credit.certificates[0];
   const activeVouchers = credit.vouchers.filter((v) => v.status === 'Active' && v.remainingAmountUgx > 0);
@@ -296,6 +315,20 @@ export function FlockoraCreditCoinPage() {
         `${appId} · ${institutionName} · ${amount.toLocaleString()} FCC · Next monitoring ${nextMonitoringDate}`,
       ),
     });
+    void postBackendCreditApplication({
+      id: appId,
+      certificate_id: certId,
+      farmer_name: actor?.fullName ?? state.settings.profileName,
+      farm_name: farmCtx.activeFarmName,
+      institution_name: institutionName,
+      request_type: requestType,
+      emergency_category: requestType === 'emergency_financing' ? emergencyCategory : '',
+      requested_amount_ugx: amount,
+      trust_score: trust.score,
+      purpose: loanPurpose.trim(),
+      consent_granted: consentGranted,
+      next_monitoring_date: nextMonitoringDate,
+    });
     setFeedback({
       ok: true,
       text: `${requestType === 'emergency_financing' ? 'Emergency financing' : 'Loan'} request ${appId} (${amount.toLocaleString()} FCC) sent to ${institutionName} with monitoring scheduled on ${nextMonitoringDate}. Financial institution assessment remains independent.`,
@@ -339,6 +372,11 @@ export function FlockoraCreditCoinPage() {
         `FCC loan ${decision.toLowerCase()}`,
         `${applicationId} · ${decision === 'Approved' ? `Activated ${app.requestedAmountUgx.toLocaleString()} FCC @ ${rate}% (${voucherId})` : 'Declined'}`,
       ),
+    });
+    void patchBackendCreditDecision(applicationId, {
+      status: decision,
+      interest_rate_percent: rate,
+      next_monitoring_date: app.nextMonitoringDate,
     });
     setFeedback({
       ok: decision === 'Approved',
@@ -536,6 +574,7 @@ export function FlockoraCreditCoinPage() {
         <MessageBarBody>
           <MessageBarTitle>Digital Farm Credential Notice (Uganda Fort Portal &amp; Regional Pilot)</MessageBarTitle>
           Flockora Credit Coin (FCC) is a traceable digital poultry asset credential — <strong>not a cryptocurrency or guaranteed loan</strong>. Participating SACCOs and banks retain full responsibility for eligibility, affordability, interest rates, and final loan decisions.
+          {backendHealth?.reachable ? ` · Connected to ${backendHealth.database_engine} & MindSpore ${backendHealth.mindspore?.mindspore_version ?? ''}` : ''}
         </MessageBarBody>
       </MessageBar>
 

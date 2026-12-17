@@ -32,6 +32,7 @@ import {
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { TraceCapture } from '../api/types';
+import { postBackendFlock } from '../api/backendClient';
 import { usePreviewState } from '../hooks/usePreviewState';
 import { t } from '../i18n/translations';
 import { useFarm } from '../state/FarmProvider';
@@ -97,6 +98,16 @@ export function FlocksPage() {
     dispatch({
       type: 'add-flock',
       flock: { id: nextId, breed: breed.trim(), birds: parsedBirds, house, targetPercent: 90, health: 'Healthy' },
+    });
+    void postBackendFlock({
+      id: nextId,
+      farm_id: farmCtx.activeFarmId,
+      farm_name: farmCtx.activeFarmName,
+      house_name: house,
+      breed: breed.trim(),
+      bird_count: parsedBirds,
+      target_percent: 90,
+      health_status: 'Healthy',
     });
     setFlockDialog(false);
     setBreed('');

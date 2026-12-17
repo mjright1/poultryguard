@@ -1,0 +1,14 @@
+{
+  "checkpoint": "flock_vision_mindspore.ckpt",
+  "classes": [
+    "Normal Flock Count",
+    "Crowded / Huddling Anomaly",
+    "Egg Collection Active"
+  ],
+  "sample_count": 36,
+  "epochs": 4,
+  "final_loss": 1.1021,
+  "mindspore_version": "2.11.0",
+  "weights_origin": "bootstrap-calibration-samples",
+  "trained_at": "2026-12-17T13:50:46.306583+00:00"
+}

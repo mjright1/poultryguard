@@ -7,7 +7,12 @@ coverage/
 public/poultryguard-icon-192.png
 public/poultryguard-icon-512.png
 .venv/
+backend/.venv/
+backend/uploads/
+backend/dataset/
+backend/flockora.db
 __pycache__/
+.pytest_cache/
 *.pyc
 services/api/dist/
 services/cv-service/data/

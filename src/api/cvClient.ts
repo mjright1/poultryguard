@@ -71,7 +71,10 @@ interface RawCVSession {
   }>;
 }
 
-export const CV_API_BASE = (import.meta.env.VITE_CV_API_URL as string | undefined)?.replace(/\/+$/, '') || 'http://localhost:8001';
+const viteEnv = import.meta.env as Record<string, string | undefined>;
+export const CV_API_BASE =
+  (viteEnv.VITE_CV_API_URL || viteEnv.VITE_API_URL || viteEnv.NEXT_PUBLIC_API_URL || '').trim().replace(/\/+$/, '') ||
+  'http://localhost:8000';
 
 function mapSampleFrames(raw: RawCVSession['sample_frames']): VisionFramePreview[] {
   if (!raw) return [];

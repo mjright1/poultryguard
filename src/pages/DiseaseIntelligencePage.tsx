@@ -50,6 +50,14 @@ import {
   SYMPTOM_CATEGORY_LABELS,
   computeFarmDiseaseRisk,
 } from '../disease/diseaseSeed';
+import {
+  analyzeDiseaseImageWithBackend,
+  fetchBackendHealth,
+  getApiBaseUrl,
+  postBackendDiseaseReport,
+  type BackendHealthStatus,
+  type DiseaseAnalysisResponse,
+} from '../api/backendClient';
 import { getHuaweiServiceStatuses } from '../cloud/huaweiAdapters';
 import { compassBearing, haversineKm } from '../geo/geoUtils';
 import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
@@ -176,6 +184,20 @@ export function DiseaseIntelligencePage() {
   const [herbalRegionFilter, setHerbalRegionFilter] = useState<'all' | 'Fort Portal' | 'Wakiso' | 'Mukono'>('all');
   const [showResearchPendingHerbs, setShowResearchPendingHerbs] = useState(false);
   const [mediaCheckNote, setMediaCheckNote] = useState<string | null>(null);
+  const [mindsporeScreening, setMindsporeScreening] = useState<DiseaseAnalysisResponse | null>(null);
+  const [analyzingMedia, setAnalyzingMedia] = useState(false);
+  const [backendHealth, setBackendHealth] = useState<BackendHealthStatus | null>(null);
+
+  useEffect(() => {
+    if (!getApiBaseUrl()) return;
+    let cancelled = false;
+    void fetchBackendHealth().then((status) => {
+      if (!cancelled) setBackendHealth(status);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const regionalReports = visibleReports.filter(
     (r) =>
@@ -316,6 +338,20 @@ export function DiseaseIntelligencePage() {
         'Suspected disease case reported',
         `${newReport.title} (${newReport.symptomCategory} · status: suspected_unverified)`,
       ),
+    });
+    void postBackendDiseaseReport({
+      id: newReport.id,
+      title: newReport.title,
+      scope: newReport.scope,
+      district: newReport.district,
+      latitude: newReport.latitude,
+      longitude: newReport.longitude,
+      symptom_category: newReport.symptomCategory,
+      observed_signs: newReport.observedSigns,
+      affected_birds: newReport.affectedBirds,
+      mortality_reported: newReport.mortalityReported,
+      warning_level: newReport.warningLevel,
+      consent_shared: newReport.consentToShareRegional,
     });
 
     setReportOpen(false);
@@ -861,8 +897,12 @@ export function DiseaseIntelligencePage() {
                     </Body1>
                   </div>
                   <div>
-                    <Caption1>MindSpore Audio Stress Classifier</Caption1>
-                    <Body1>{mindsporeStatus ? `${mindsporeStatus.endpointHint}` : 'Awaiting MindSpore audio weight deployment'}</Body1>
+                    <Caption1>Huawei MindSpore AI Backend</Caption1>
+                    <Body1>
+                      {backendHealth?.reachable && backendHealth.mindspore
+                        ? `Live: MindSpore ${backendHealth.mindspore.mindspore_version} (${backendHealth.obs_mode === 'huawei_obs' ? 'OBS' : 'Local Uploads'} · ${backendHealth.database_engine})`
+                        : (mindsporeStatus ? `${mindsporeStatus.endpointHint}` : 'Offline / configure VITE_API_URL for live MindSpore')}
+                    </Body1>
                   </div>
                   <div>
                     <Caption1>Quick Modules</Caption1>
@@ -893,15 +933,53 @@ export function DiseaseIntelligencePage() {
                       type="file"
                       accept="image/*,video/*"
                       aria-label="Upload poultry symptom photo or video"
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const f = e.target.files?.[0];
-                        if (f) {
-                          setMediaCheckNote(`Attached "${f.name}" (${Math.max(1, Math.round(f.size / 1024))} KB) — staged for veterinarian review; no automated clinical diagnosis is claimed offline.`);
+                        if (!f) return;
+                        setMediaCheckNote(`Attached "${f.name}" (${Math.max(1, Math.round(f.size / 1024))} KB) — staged for veterinarian review; no automated clinical diagnosis is claimed offline.`);
+                        if (getApiBaseUrl() && f.type.startsWith('image/')) {
+                          setAnalyzingMedia(true);
+                          const result = await analyzeDiseaseImageWithBackend(f, {
+                            farmId: farmCtx.activeFarmId,
+                            farmName: farmCtx.activeFarmName,
+                            district: farmCtx.activeFarmLocation || 'Kampala / Kawempe',
+                            latitude: farmOriginLat,
+                            longitude: farmOriginLng,
+                            preferredLanguage: activeLanguage,
+                          });
+                          setAnalyzingMedia(false);
+                          if (result) {
+                            setMindsporeScreening(result);
+                          }
                         }
                       }}
                     />
                   </div>
                   {mediaCheckNote ? <Caption1 style={{ marginTop: 6, color: '#14532d', fontWeight: 600 }}>{mediaCheckNote}</Caption1> : null}
+                  {analyzingMedia ? <Caption1 style={{ marginTop: 4 }}>Running Huawei MindSpore CNN screening &amp; OBS upload…</Caption1> : null}
+                  {mindsporeScreening ? (
+                    <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, background: '#ffffff', border: '1px solid #bbf7d0' }}>
+                      <div className="split-row wrap-row">
+                        <strong>
+                          MindSpore Screen: {mindsporeScreening.prediction.predicted_label} ({Math.round(mindsporeScreening.prediction.confidence * 100)}% conf.)
+                        </strong>
+                        <Badge appearance="tint" color={mindsporeScreening.prediction.predicted_label === 'Healthy' ? 'success' : 'warning'}>
+                          {mindsporeScreening.prediction.framework} · {mindsporeScreening.storage.mode === 'huawei_obs' ? 'OBS' : 'Local Uploads'}
+                        </Badge>
+                      </div>
+                      <Caption1 style={{ display: 'block', marginTop: 4 }}>
+                        Storage URI: <code>{mindsporeScreening.storage.uri}</code> · Outbreak ID: <code>{mindsporeScreening.outbreak_id}</code>
+                      </Caption1>
+                      <Caption1 style={{ display: 'block', marginTop: 4 }}>
+                        Probabilities: {Object.entries(mindsporeScreening.prediction.probabilities).map(([k, v]) => `${k}: ${Math.round(v * 100)}%`).join(' | ')}
+                      </Caption1>
+                      {mindsporeScreening.herbal_support.length > 0 ? (
+                        <Caption1 style={{ display: 'block', marginTop: 4, color: '#166534' }}>
+                          Vetted Herbal Context: {mindsporeScreening.herbal_support.map((h) => `${h.local_name} (${h.scientific_name}) — ${h.documented_use}`).join(' • ')}
+                        </Caption1>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </Card>
 
                 {ownFarmReports.map((rep) => (

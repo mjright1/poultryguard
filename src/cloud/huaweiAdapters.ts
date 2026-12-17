@@ -10,8 +10,8 @@ export interface HuaweiServiceDescriptor {
 const env = import.meta.env as Record<string, string | undefined>;
 
 export function getHuaweiServiceStatuses(): HuaweiServiceDescriptor[] {
-  const apiBase = env.VITE_API_URL?.trim();
-  const cvBase = env.VITE_CV_API_URL?.trim();
+  const apiBase = (env.VITE_API_URL || env.NEXT_PUBLIC_API_URL)?.trim();
+  const cvBase = (env.VITE_CV_API_URL || apiBase)?.trim();
   const modelArts = env.VITE_HUAWEI_MODELARTS_URL?.trim();
   const obs = env.VITE_HUAWEI_OBS_BUCKET?.trim();
   const sis = env.VITE_HUAWEI_SIS_URL?.trim();
@@ -33,9 +33,9 @@ export function getHuaweiServiceStatuses(): HuaweiServiceDescriptor[] {
       id: 'obs',
       name: 'Huawei Cloud Object Storage Service (OBS)',
       roleInFlockora: 'CV video frames, LocalVoice audio samples & herbal research files',
-      configured: Boolean(obs),
-      modeLabel: obs ? 'Live Huawei Cloud Endpoint' : 'Local / Offline Fallback',
-      endpointHint: obs || 'Local browser blob & metadata references',
+      configured: Boolean(obs || apiBase),
+      modeLabel: obs || apiBase ? 'Live Huawei Cloud Endpoint' : 'Local / Offline Fallback',
+      endpointHint: obs || (apiBase ? `${apiBase}/api/v1/disease/analyze (OBS + uploads fallback)` : 'Local browser blob & metadata references'),
     },
     {
       id: 'modelarts',
@@ -47,11 +47,11 @@ export function getHuaweiServiceStatuses(): HuaweiServiceDescriptor[] {
     },
     {
       id: 'mindspore',
-      name: 'Huawei MindSpore (Acoustic Respiratory Stress)',
-      roleInFlockora: 'Early flock respiratory stress audio classification (24–48h early warning)',
-      configured: Boolean(env.VITE_HUAWEI_MINDSPORE_AUDIO_URL?.trim()),
-      modeLabel: env.VITE_HUAWEI_MINDSPORE_AUDIO_URL?.trim() ? 'Live Huawei Cloud Endpoint' : 'Local / Offline Fallback',
-      endpointHint: env.VITE_HUAWEI_MINDSPORE_AUDIO_URL?.trim() || 'Awaiting MindSpore audio model deployment',
+      name: 'Huawei MindSpore (Disease & Flock Vision AI)',
+      roleInFlockora: 'Droppings disease classification (.ckpt) & flock visual screening',
+      configured: Boolean(env.VITE_HUAWEI_MINDSPORE_AUDIO_URL?.trim() || apiBase),
+      modeLabel: env.VITE_HUAWEI_MINDSPORE_AUDIO_URL?.trim() || apiBase ? 'Live Huawei Cloud Endpoint' : 'Local / Offline Fallback',
+      endpointHint: env.VITE_HUAWEI_MINDSPORE_AUDIO_URL?.trim() || apiBase || 'Awaiting MindSpore FastAPI backend',
     },
     {
       id: 'sis',

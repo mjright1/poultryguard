@@ -1,0 +1,15 @@
+{
+  "checkpoint": "poultry_disease_mindspore.ckpt",
+  "classes": [
+    "Healthy",
+    "Coccidiosis Risk",
+    "Newcastle Risk",
+    "Respiratory Stress Risk"
+  ],
+  "sample_count": 48,
+  "epochs": 4,
+  "final_loss": 0.1492,
+  "mindspore_version": "2.11.0",
+  "weights_origin": "bootstrap-calibration-samples",
+  "trained_at": "2026-12-17T13:50:44.068111+00:00"
+}

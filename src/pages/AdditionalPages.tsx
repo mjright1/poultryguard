@@ -25,6 +25,7 @@ import type {
   SensorDevice,
 } from '../api/types';
 import { makeAudit, makeRecordId } from '../utils/records';
+import { patchBackendAlertStatus } from '../api/backendClient';
 import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import { SEED_AGRI_CREDIT, calculateTrustScore, mintBiologicalCollateralCertificate } from '../finance/agriCredit';
 import { getHuaweiServiceStatuses } from '../cloud/huaweiAdapters';
@@ -221,6 +222,7 @@ export function AlertsPage() {
   const { extension, update } = useExtension();
   const updateStatus = (id: string, status: 'Acknowledged' | 'Snoozed' | 'Resolved') => {
     update((current) => ({ ...current, alerts: current.alerts.map((alert) => alert.id === id ? { ...alert, status } : alert) }), `Alert ${status.toLowerCase()}`, id);
+    void patchBackendAlertStatus(id, status);
   };
   const openCount = extension.alerts.filter((alert) => alert.status === 'Open').length;
   return (
