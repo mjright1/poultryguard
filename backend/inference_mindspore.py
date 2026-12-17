@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 from .config import settings
-from .models_mindspore import DISEASE_CLASSES, VISION_CLASSES, FlockVisionNet, PoultryDiseaseNet
+from .models import DISEASE_CLASSES, VISION_CLASSES, FlockVisionCounter, FlockoraDiseaseNet
 
 
 def _preprocess_image_bytes(image_bytes: bytes) -> tuple[ms.Tensor, np.ndarray]:
@@ -32,49 +32,11 @@ def _read_meta(ckpt_path: Path) -> dict[str, Any]:
     return {}
 
 
-def _extract_region_proposals(hwc: np.ndarray, max_boxes: int = 12, label: str = "chicken") -> list[dict]:
-    """
-    Derives normalized brightness/contrast object proposals anchored cleanly inside [0..1]
-    for sample frame bounding box overlays alongside the MindSpore tensor prediction.
-    """
-    luma = 0.299 * hwc[:, :, 0] + 0.587 * hwc[:, :, 1] + 0.114 * hwc[:, :, 2]
-    threshold = float(np.mean(luma) + 0.45 * np.std(luma))
-    mask = luma >= threshold
-
-    grid = 8
-    cell_h, cell_w = 64 // grid, 64 // grid
-    proposals: list[dict] = []
-    track_idx = 1
-
-    for gy in range(grid):
-        for gx in range(grid):
-            patch = mask[gy * cell_h : (gy + 1) * cell_h, gx * cell_w : (gx + 1) * cell_w]
-            coverage = float(np.mean(patch))
-            if coverage >= 0.28:
-                conf = round(min(0.96, 0.58 + coverage * 0.36), 3)
-                proposals.append(
-                    {
-                        "track_id": f"trk-{track_idx:03d}",
-                        "label": label,
-                        "confidence": conf,
-                        "x": round(gx / grid, 3),
-                        "y": round(gy / grid, 3),
-                        "width": round(1 / grid, 3),
-                        "height": round(1 / grid, 3),
-                        "uncertain": conf < 0.68,
-                        "crossed_line": (gy / grid) >= 0.52,
-                    }
-                )
-                track_idx += 1
-                if len(proposals) >= max_boxes:
-                    return proposals
-    return proposals
-
-
 class MindSporeInferenceEngine:
     """
     Loads real Huawei MindSpore 2.x .ckpt checkpoints and executes forward-pass
-    inference for poultry disease screening and flock/egg vision analysis.
+    inference for `FlockoraDiseaseNet` and `FlockVisionCounter`.
+    Never substitutes hardcoded predictions when checkpoints are unavailable.
     """
 
     def __init__(self) -> None:
@@ -84,32 +46,40 @@ class MindSporeInferenceEngine:
         self.disease_ckpt = Path(settings.mindspore_disease_ckpt)
         self.vision_ckpt = Path(settings.mindspore_vision_ckpt)
 
-        self.disease_net: PoultryDiseaseNet | None = None
+        self.disease_net: FlockoraDiseaseNet | None = None
         self.disease_meta: dict[str, Any] = {}
-        self.vision_net: FlockVisionNet | None = None
+        self.vision_net: FlockVisionCounter | None = None
         self.vision_meta: dict[str, Any] = {}
 
         self.reload_models()
 
     def reload_models(self) -> None:
         if self.disease_ckpt.is_file():
-            net = PoultryDiseaseNet(num_classes=len(DISEASE_CLASSES))
-            params = ms.load_checkpoint(str(self.disease_ckpt))
-            ms.load_param_into_net(net, params)
-            net.set_train(False)
-            self.disease_net = net
-            self.disease_meta = _read_meta(self.disease_ckpt)
+            try:
+                net = FlockoraDiseaseNet(num_classes=len(DISEASE_CLASSES))
+                params = ms.load_checkpoint(str(self.disease_ckpt))
+                ms.load_param_into_net(net, params)
+                net.set_train(False)
+                self.disease_net = net
+                self.disease_meta = _read_meta(self.disease_ckpt)
+            except Exception:
+                self.disease_net = None
+                self.disease_meta = {}
         else:
             self.disease_net = None
             self.disease_meta = {}
 
         if self.vision_ckpt.is_file():
-            vnet = FlockVisionNet(num_classes=len(VISION_CLASSES))
-            vparams = ms.load_checkpoint(str(self.vision_ckpt))
-            ms.load_param_into_net(vnet, vparams)
-            vnet.set_train(False)
-            self.vision_net = vnet
-            self.vision_meta = _read_meta(self.vision_ckpt)
+            try:
+                vnet = FlockVisionCounter(num_classes=len(VISION_CLASSES))
+                vparams = ms.load_checkpoint(str(self.vision_ckpt))
+                ms.load_param_into_net(vnet, vparams)
+                vnet.set_train(False)
+                self.vision_net = vnet
+                self.vision_meta = _read_meta(self.vision_ckpt)
+            except Exception:
+                self.vision_net = None
+                self.vision_meta = {}
         else:
             self.vision_net = None
             self.vision_meta = {}
@@ -128,9 +98,20 @@ class MindSporeInferenceEngine:
 
     def predict_disease(self, image_bytes: bytes) -> dict[str, Any]:
         if self.disease_net is None:
-            raise RuntimeError(
-                f"MindSpore disease checkpoint missing at {self.disease_ckpt}. Run backend/train_mindspore.py first."
-            )
+            return {
+                "model_available": False,
+                "status": "model_unavailable",
+                "framework": f"Huawei MindSpore {ms.__version__}",
+                "model_version": "unloaded",
+                "predicted_label": "Model Unavailable (Checkpoint Missing)",
+                "confidence": 0.0,
+                "probabilities": {},
+                "clinical_disclaimer": (
+                    f"No valid MindSpore checkpoint loaded from {self.disease_ckpt}. "
+                    "Run `python -m backend.train_mindspore` or install verified veterinary weights."
+                ),
+            }
+
         tensor, _ = _preprocess_image_bytes(image_bytes)
         logits = self.disease_net(tensor)
         probs_np = self.softmax(logits).asnumpy()[0]
@@ -142,24 +123,43 @@ class MindSporeInferenceEngine:
         top_idx = int(np.argmax(probs_np))
         predicted_label = DISEASE_CLASSES[top_idx]
         confidence = round(float(probs_np[top_idx]), 4)
+        weights_origin = self.disease_meta.get("weights_origin", "trained")
 
         return {
             "model_available": True,
+            "status": "ok",
             "framework": f"Huawei MindSpore {ms.__version__}",
-            "model_version": f"PoultryDiseaseNet-ckpt ({self.disease_meta.get('weights_origin', 'trained')})",
+            "model_version": f"FlockoraDiseaseNet ({weights_origin})",
             "predicted_label": predicted_label,
             "confidence": confidence,
             "probabilities": probabilities,
             "clinical_disclaimer": (
-                "AI screening result only (suspected indicator). Confirm with a licensed Veterinary Officer before medication."
+                "AI screening result only (suspected indicator; NOT a confirmed veterinary diagnosis). "
+                + (
+                    "Pipeline trained on synthetic demo samples pending veterinary-labelled dataset."
+                    if weights_origin == "synthetic_pipeline_demo"
+                    else "Confirm with a licensed Veterinary Officer before administering treatment."
+                )
             ),
         }
 
     def analyze_vision_frame(self, image_bytes: bytes, mode: str = "flock_vision") -> dict[str, Any]:
         if self.vision_net is None:
-            raise RuntimeError(
-                f"MindSpore vision checkpoint missing at {self.vision_ckpt}. Run backend/train_mindspore.py first."
-            )
+            return {
+                "model_available": False,
+                "status": "model_unavailable",
+                "framework": f"Huawei MindSpore {ms.__version__}",
+                "model_version": "unloaded",
+                "scene_classification": "Model Unavailable",
+                "confidence": 0.0,
+                "anomaly_detected": False,
+                "detected_count": 0,
+                "uncertain_detections": 0,
+                "duplicate_suppressed": 0,
+                "lethargy_or_huddling_watch": False,
+                "boxes": [],
+            }
+
         tensor, hwc = _preprocess_image_bytes(image_bytes)
         logits = self.vision_net(tensor)
         probs_np = self.softmax(logits).asnumpy()[0]
@@ -167,26 +167,29 @@ class MindSporeInferenceEngine:
         top_idx = int(np.argmax(probs_np))
         scene_label = VISION_CLASSES[top_idx]
         confidence = round(float(probs_np[top_idx]), 4)
-        anomaly_detected = scene_label == "Crowded / Huddling Anomaly"
-
         target_label = "egg" if mode == "egg_vision" else "chicken"
-        boxes = _extract_region_proposals(hwc, max_boxes=16, label=target_label)
+
+        det = FlockVisionCounter.extract_and_deduplicate_detections(hwc, label=target_label)
+        boxes = det["boxes"]
         detected_count = (
             sum(1 for b in boxes if b["crossed_line"]) if mode == "egg_vision" else len(boxes)
         )
-        # Ensure clean lower floor when MindSpore detects active poultry frame
-        if detected_count == 0 and confidence >= 0.4:
-            detected_count = 1
+        anomaly_detected = bool(
+            scene_label == "Crowded / Huddling Anomaly" or det["lethargy_or_huddling_watch"]
+        )
 
         return {
             "model_available": True,
+            "status": "ok",
             "framework": f"Huawei MindSpore {ms.__version__}",
-            "model_version": f"FlockVisionNet-ckpt ({self.vision_meta.get('weights_origin', 'trained')})",
+            "model_version": f"FlockVisionCounter ({self.vision_meta.get('weights_origin', 'trained')})",
             "scene_classification": scene_label,
             "confidence": confidence,
             "anomaly_detected": anomaly_detected,
             "detected_count": detected_count,
             "uncertain_detections": sum(1 for b in boxes if b["uncertain"]),
+            "duplicate_suppressed": det["duplicate_suppressed"],
+            "lethargy_or_huddling_watch": det["lethargy_or_huddling_watch"],
             "boxes": boxes,
         }
 

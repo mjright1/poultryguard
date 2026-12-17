@@ -31,7 +31,7 @@ import {
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
 import type { Language, ManureBatchLog } from '../api/types';
-import { fetchBackendHealth, getApiBaseUrl, type BackendHealthStatus } from '../api/backendClient';
+import { fetchBackendHealth, getApiBaseUrl, postBackendWasteListing, type BackendHealthStatus } from '../api/backendClient';
 import { SEED_CIRCULAR_ECONOMY } from '../circular/circularSeed';
 import { computeEcosystemAutomation } from '../ecosystem/automationEngine';
 import { computeSmartProductionAnalytics } from '../production/smartProductionEngine';
@@ -228,6 +228,20 @@ export function CircularEconomyPage() {
       },
       audit: makeAudit('Published organic fertilizer lot', `${id} · ${bags} bags × UGX ${price.toLocaleString()}`),
     });
+    if (getApiBaseUrl()) {
+      void postBackendWasteListing({
+        id,
+        farm_id: farmCtx.activeFarmId,
+        farm_name: farmCtx.activeFarmName,
+        title: lotTitle.trim() || `Solar-Cured Poultry Compost (50 kg · ${farmCtx.activeFarmName})`,
+        stream_type: 'fertilizer_compost',
+        region: lotRegion.trim() || 'Uganda Pilot',
+        estimated_kg: Math.round(circularMetrics.estimatedMonthlyManureKg),
+        measured_kg: bags * 50,
+        price_ugx: price,
+        buyer_partner: matchedBuyer,
+      });
+    }
     setFeedback(`Fertilizer lot ${id} (${bags} × 50 kg bags at UGX ${price.toLocaleString()}/bag) published to Circular Marketplace.`);
   };
 

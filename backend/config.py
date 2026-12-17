@@ -26,8 +26,8 @@ class BackendSettings(BaseSettings):
     huawei_obs_bucket: str = ""
 
     mindspore_device_target: str = "CPU"
-    mindspore_disease_ckpt: str = str(BACKEND_ROOT / "models" / "poultry_disease_mindspore.ckpt")
-    mindspore_vision_ckpt: str = str(BACKEND_ROOT / "models" / "flock_vision_mindspore.ckpt")
+    mindspore_disease_ckpt: str = str(BACKEND_ROOT / "checkpoints" / "poultry_disease_mindspore.ckpt")
+    mindspore_vision_ckpt: str = str(BACKEND_ROOT / "checkpoints" / "flock_vision_mindspore.ckpt")
 
     allowed_origins: str = (
         "http://localhost:5173,http://127.0.0.1:5173,"
@@ -60,6 +60,16 @@ class BackendSettings(BaseSettings):
         return "Local SQLite (Zero-Setup Fallback)"
 
 
+def _resolve_default_ckpt(filename: str) -> str:
+    ckpt_candidate = BACKEND_ROOT / "checkpoints" / filename
+    if ckpt_candidate.is_file():
+        return str(ckpt_candidate)
+    models_candidate = BACKEND_ROOT / "models" / filename
+    if models_candidate.is_file():
+        return str(models_candidate)
+    return str(ckpt_candidate)
+
+
 def get_settings() -> BackendSettings:
     # Support standard uppercase env vars directly even if instantiated dynamically in tests
     return BackendSettings(
@@ -71,11 +81,11 @@ def get_settings() -> BackendSettings:
         mindspore_device_target=os.getenv("MINDSPORE_DEVICE_TARGET", "CPU"),
         mindspore_disease_ckpt=os.getenv(
             "MINDSPORE_DISEASE_CKPT",
-            str(BACKEND_ROOT / "models" / "poultry_disease_mindspore.ckpt"),
+            _resolve_default_ckpt("poultry_disease_mindspore.ckpt"),
         ),
         mindspore_vision_ckpt=os.getenv(
             "MINDSPORE_VISION_CKPT",
-            str(BACKEND_ROOT / "models" / "flock_vision_mindspore.ckpt"),
+            _resolve_default_ckpt("flock_vision_mindspore.ckpt"),
         ),
     )
 

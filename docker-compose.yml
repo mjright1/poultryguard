@@ -39,7 +39,13 @@ services:
       - "8000:8000"
     volumes:
       - ./backend/uploads:/app/backend/uploads
+      - ./backend/checkpoints:/app/backend/checkpoints
       - ./backend/models:/app/backend/models
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
 
   frontend:
     build:

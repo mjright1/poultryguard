@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime, timezone
 from typing import Generator
@@ -127,6 +128,61 @@ class VisionAnalysisORM(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
 
 
+class FarmRecordORM(Base):
+    __tablename__ = "flockora_farms"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    farm_name: Mapped[str] = mapped_column(String(160))
+    district: Mapped[str] = mapped_column(String(140), default="Fort Portal / Kabarole")
+    owner_name: Mapped[str] = mapped_column(String(140), default="Samuel Wasswa")
+    farm_type: Mapped[str] = mapped_column(String(80), default="Layer & Broiler Mixed")
+    latitude: Mapped[float] = mapped_column(Float, default=0.6710)
+    longitude: Mapped[float] = mapped_column(Float, default=30.2750)
+    house_count: Mapped[int] = mapped_column(Integer, default=3)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+
+
+class WasteListingORM(Base):
+    __tablename__ = "flockora_waste_listings"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    farm_id: Mapped[str] = mapped_column(String(64), index=True, default="farm-fortportal-1")
+    farm_name: Mapped[str] = mapped_column(String(160), default="Kabarole Rwenzori Poultry Hub")
+    title: Mapped[str] = mapped_column(String(220))
+    stream_type: Mapped[str] = mapped_column(String(48), default="fertilizer_compost")
+    region: Mapped[str] = mapped_column(String(140), default="Fort Portal / Kabarole")
+    estimated_kg: Mapped[float] = mapped_column(Float, default=0.0)
+    measured_kg: Mapped[float] = mapped_column(Float, default=0.0)
+    price_ugx: Mapped[int] = mapped_column(Integer, default=25000)
+    buyer_partner: Mapped[str] = mapped_column(String(180), default="")
+    status: Mapped[str] = mapped_column(String(48), default="Available")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+
+
+class FinancialEvidenceORM(Base):
+    """
+    Cryptographic hash-chained audit ledger for farmer-consented production evidence
+    and Credit Coin assessments (makes unauthorized edits detectable; not claimed as full blockchain).
+    """
+
+    __tablename__ = "flockora_financial_evidence"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    farm_id: Mapped[str] = mapped_column(String(64), index=True)
+    institution_name: Mapped[str] = mapped_column(String(180))
+    trust_score: Mapped[int] = mapped_column(Integer, default=75)
+    assessed_value_ugx: Mapped[int] = mapped_column(Integer, default=0)
+    consent_granted: Mapped[bool] = mapped_column(Boolean, default=True)
+    prev_hash: Mapped[str] = mapped_column(String(64), default="GENESIS")
+    record_hash: Mapped[str] = mapped_column(String(64))
+    evidence_summary: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+
+
+def compute_evidence_hash(payload: str, prev_hash: str = "GENESIS") -> str:
+    return hashlib.sha256(f"{prev_hash}|{payload}".encode("utf-8")).hexdigest()
+
+
 def _create_engine_for_url(url: str):
     connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
     return create_engine(url, connect_args=connect_args, future=True)
@@ -158,7 +214,7 @@ def seed_initial_records(db: Session) -> None:
                     "en": "Always isolate bloody-dropping birds and confirm coccidia oocysts with a Veterinary Officer before treatment.",
                 }),
                 review_status="approved_for_educational_publication",
-                target_conditions="Coccidiosis Risk,Healthy",
+                target_conditions="Coccidiosis,Coccidiosis Risk,Salmonella,Healthy",
             ),
             HerbalRemedyORM(
                 id="herb-neem",
@@ -179,7 +235,7 @@ def seed_initial_records(db: Session) -> None:
                     "en": "Newcastle risk requires immediate flock quarantine, cold-chain vaccination audit, and District Vet inspection.",
                 }),
                 review_status="approved_for_educational_publication",
-                target_conditions="Newcastle Risk,Respiratory Stress Risk",
+                target_conditions="Newcastle Disease,Newcastle Risk,Respiratory Stress Risk",
             ),
             HerbalRemedyORM(
                 id="herb-moringa",
@@ -198,7 +254,7 @@ def seed_initial_records(db: Session) -> None:
                     "en": "Pairs with clean drinker hygiene & vet diagnostics when respiratory rales or swelling persist.",
                 }),
                 review_status="approved_for_educational_publication",
-                target_conditions="Respiratory Stress Risk,Healthy",
+                target_conditions="Salmonella,Newcastle Disease,Healthy",
             ),
         ]
         db.add_all(herbs)
@@ -258,6 +314,76 @@ def seed_initial_records(db: Session) -> None:
                 source="farm-schedule",
             ),
         ])
+
+    if db.query(FarmRecordORM).count() == 0:
+        db.add_all([
+            FarmRecordORM(
+                id="farm-fortportal-1",
+                farm_name="Kabarole Rwenzori Poultry Hub",
+                district="Fort Portal / Kabarole",
+                owner_name="Pilot Lead Cluster",
+                farm_type="Layer & Grower Pilot",
+                latitude=0.6710,
+                longitude=30.2750,
+                house_count=3,
+            ),
+            FarmRecordORM(
+                id="farm-kawempe-1",
+                farm_name="Kawempe Farm",
+                district="Kampala / Kawempe",
+                owner_name="Samuel Wasswa",
+                farm_type="Layer & Broiler Mixed",
+                latitude=0.3691,
+                longitude=32.5668,
+                house_count=3,
+            ),
+        ])
+
+    if db.query(WasteListingORM).count() == 0:
+        db.add_all([
+            WasteListingORM(
+                id="WASTE-FORT-01",
+                farm_id="farm-fortportal-1",
+                farm_name="Kabarole Rwenzori Poultry Hub",
+                title="Solar-Cured Poultry Litter Compost (50 kg · Fort Portal)",
+                stream_type="fertilizer_compost",
+                region="Fort Portal / Kabarole",
+                estimated_kg=980.0,
+                measured_kg=900.0,
+                price_ugx=28000,
+                buyer_partner="Kabarole Highland Coffee & Matooke Union",
+                status="Available",
+            ),
+            WasteListingORM(
+                id="WASTE-KAMP-01",
+                farm_id="farm-kawempe-1",
+                farm_name="Kawempe Farm",
+                title="Biogas Slurry & Fresh Litter Recovery Batch (Wakiso)",
+                stream_type="biogas_slurry",
+                region="Kampala & Wakiso",
+                estimated_kg=1200.0,
+                measured_kg=420.0,
+                price_ugx=24000,
+                buyer_partner="Wakiso GreenSoil Organics Co-op",
+                status="Available",
+            ),
+        ])
+
+    if db.query(FinancialEvidenceORM).count() == 0:
+        payload = "farm-kawempe-1|Green Acre SACCO|78|15800000|consent=True"
+        db.add(
+            FinancialEvidenceORM(
+                id="EV-GENESIS-01",
+                farm_id="farm-kawempe-1",
+                institution_name="Green Acre SACCO",
+                trust_score=78,
+                assessed_value_ugx=15800000,
+                consent_granted=True,
+                prev_hash="GENESIS",
+                record_hash=compute_evidence_hash(payload, "GENESIS"),
+                evidence_summary="Initial baseline production ledger + house vaccination log hash-linked.",
+            )
+        )
 
     db.commit()
 

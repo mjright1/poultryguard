@@ -115,7 +115,7 @@ export async function analyzeDiseaseImageWithBackend(
   form.append('notes', params.notes ?? '');
   form.append('preferred_language', params.preferredLanguage ?? 'en');
 
-  const res = await fetchBackendJson<DiseaseAnalysisResponse>('/api/v1/disease/analyze', {
+  const res = await fetchBackendJson<DiseaseAnalysisResponse>('/api/v1/disease/predict', {
     method: 'POST',
     body: form,
   });
@@ -202,8 +202,39 @@ export async function patchBackendAlertStatus(
   );
 }
 
-export async function fetchBackendHerbalRemedies() {
-  return fetchBackendJson<Array<Record<string, unknown>>>('/api/v1/herbal/remedies');
+export async function fetchBackendHerbalRemedies(lang: 'en' | 'lg' | 'nyn' | 'ttj' = 'en') {
+  return fetchBackendJson<Array<Record<string, unknown>>>(`/api/v1/herbs?lang=${encodeURIComponent(lang)}`);
+}
+
+export async function fetchBackendFarmProduction() {
+  return fetchBackendJson<Record<string, unknown>>('/api/v1/farm/production');
+}
+
+export async function fetchBackendCreditProfile(farmId = 'farm-kawempe-1') {
+  return fetchBackendJson<Record<string, unknown>>(`/api/v1/finance/credit-profile?farm_id=${encodeURIComponent(farmId)}`);
+}
+
+export async function fetchBackendWasteListings() {
+  return fetchBackendJson<{ biosecurity_rule: string; listings: Array<Record<string, unknown>> }>('/api/v1/waste/listings');
+}
+
+export async function postBackendWasteListing(payload: {
+  id?: string;
+  farm_id: string;
+  farm_name: string;
+  title: string;
+  stream_type?: 'fertilizer_compost' | 'biogas_slurry' | 'upcycled_byproduct';
+  region: string;
+  estimated_kg: number;
+  measured_kg: number;
+  price_ugx: number;
+  buyer_partner?: string;
+}) {
+  return fetchBackendJson<{ ok: boolean; id: string; status: string }>('/api/v1/waste/listings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
 }
 
 export interface VisionAnalyzeResponse {
@@ -255,7 +286,7 @@ export async function analyzeVisionFrameWithBackend(
   form.append('house_id', params.houseId);
   form.append('house_name', params.houseName);
 
-  const res = await fetchBackendJson<VisionAnalyzeResponse>('/api/v1/vision/analyze', {
+  const res = await fetchBackendJson<VisionAnalyzeResponse>('/api/v1/flock/count', {
     method: 'POST',
     body: form,
   });
