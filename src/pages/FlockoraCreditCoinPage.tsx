@@ -51,6 +51,8 @@ import {
   generateAssetMonitoringReport,
   mintBiologicalCollateralCertificate,
 } from '../finance/agriCredit';
+import { computeSmartProductionAnalytics } from '../production/smartProductionEngine';
+import type { Language } from '../api/types';
 import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
 import { resolveActiveFarmContext } from '../utils/farmContext';
@@ -77,6 +79,30 @@ const WORKFLOW_OPTIONS: Array<{ id: FccWorkflowTab; label: string; shortLabel: s
 
 function isFccTab(value: string | null): value is FccWorkflowTab {
   return WORKFLOW_OPTIONS.some((opt) => opt.id === value);
+}
+
+const CREDIT_COIN_LOCALE: Record<'en' | 'lg' | 'nyn' | 'ttj', { label: string; headline: string }> = {
+  en: {
+    label: 'English',
+    headline: 'Connected to Page 1 CV counts & production ledger · Farmer-controlled SACCO/Bank consent.',
+  },
+  lg: {
+    label: 'Luganda',
+    headline: 'Yungiddwa ku Page 1 okubala enkoko n’amagi · Omulimi yasalawo ani alaba ebikwata ku faamu.',
+  },
+  nyn: {
+    label: 'Runyankole',
+    headline: 'Kikwatiraine na Page 1 ahaby’enkoko n’amahuri · Omuriisa niwe arikukwata obusobozi bw’ebikozesebwa.',
+  },
+  ttj: {
+    label: 'Rutooro',
+    headline: 'Kikwataganisiibwe na Page 1 omukubara enkoko n’amahuri · Omulimi nuwe aikiriza baanka rundi SACCO.',
+  },
+};
+
+function resolveCreditCoinLocale(lang: Language) {
+  if (lang === 'lg' || lang === 'nyn' || lang === 'ttj') return CREDIT_COIN_LOCALE[lang];
+  return CREDIT_COIN_LOCALE.en;
 }
 
 function FccGoldCoinMark({ size = 56 }: { size?: number }) {
@@ -134,6 +160,8 @@ export function FlockoraCreditCoinPage() {
   };
 
   const farmCtx = resolveActiveFarmContext(state);
+  const page1Analytics = useMemo(() => computeSmartProductionAnalytics(state), [state]);
+  const creditLocale = resolveCreditCoinLocale(state.settings.language);
   const registeredFarms = state.extension.registeredFarms ?? [];
   const credit = state.extension.agriCredit ?? SEED_AGRI_CREDIT;
   const trust = useMemo(() => calculateTrustScore(state), [state]);
@@ -481,6 +509,42 @@ export function FlockoraCreditCoinPage() {
     });
   };
 
+  const handleGrantLenderConsent = (institution: string, days: number) => {
+    const id = makeRecordId('DISC').toUpperCase();
+    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    dispatch({
+      type: 'grant-disclosure',
+      disclosure: {
+        id,
+        record: `${farmCtx.activeFarmName} · Credit Coin Production & Monitoring Evidence`,
+        partner: institution,
+        purpose: `Scheduled loan asset monitoring (${days}-day consent window)`,
+        dataCategories: ['flock_summary', 'egg_production_ledger', 'vision_session_counts', 'financial_summary'],
+        durationDays: days,
+        expiresAt,
+        status: 'Purpose limited',
+        createdAt: new Date().toISOString().slice(0, 10),
+      },
+      audit: makeAudit('Granted lender monitoring consent', `${institution} · ${days} days (expires ${expiresAt})`),
+    });
+    setFeedback({
+      ok: true,
+      text: `Granted ${days}-day production evidence consent to ${institution} (expires ${expiresAt}). Logged to Audit Trail.`,
+    });
+  };
+
+  const handleRevokeLenderConsent = (disclosureId: string, partnerName: string) => {
+    dispatch({
+      type: 'revoke-disclosure',
+      disclosureId,
+      audit: makeAudit('Revoked lender monitoring consent', `${disclosureId} · ${partnerName}`),
+    });
+    setFeedback({
+      ok: true,
+      text: `Revoked data access consent (${disclosureId}) for ${partnerName}. External visibility stopped immediately.`,
+    });
+  };
+
   const currentTabOption = WORKFLOW_OPTIONS.find((o) => o.id === activeTab) ?? WORKFLOW_OPTIONS[0]!;
 
   return (
@@ -572,11 +636,33 @@ export function FlockoraCreditCoinPage() {
       <MessageBar intent="info">
         <InfoRegular />
         <MessageBarBody>
-          <MessageBarTitle>Digital Farm Credential Notice (Uganda Fort Portal &amp; Regional Pilot)</MessageBarTitle>
-          Flockora Credit Coin (FCC) is a traceable digital poultry asset credential — <strong>not a cryptocurrency or guaranteed loan</strong>. Participating SACCOs and banks retain full responsibility for eligibility, affordability, interest rates, and final loan decisions.
-          {backendHealth?.reachable ? ` · Connected to ${backendHealth.database_engine} & MindSpore ${backendHealth.mindspore?.mindspore_version ?? ''}` : ''}
+          <MessageBarTitle>Digital Farm Credential Notice (Uganda Fort Portal &amp; Regional Pilot · {creditLocale.label})</MessageBarTitle>
+          {creditLocale.headline} Flockora Credit Coin (FCC) is a traceable digital poultry asset credential — <strong>not a cryptocurrency or guaranteed loan</strong>. Participating SACCOs and banks retain full responsibility for eligibility, affordability, interest rates, and final loan decisions.
+          {backendHealth?.reachable ? ` · Connected to ${backendHealth.database_engine} & MindSpore ${backendHealth.mindspore?.mindspore_version ?? ''}` : ' · Offline Local Ledger Ready (Sync Queue: ' + state.syncQueue.length + ')'}
         </MessageBarBody>
       </MessageBar>
+
+      {/* Connected Page 1 Production Evidence & Source Truthfulness Strip */}
+      <Card className="content-card" style={{ background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+        <div className="split-row wrap-row">
+          <div>
+            <strong>Connected Page 1 Production Evidence ({farmCtx.activeFarmName})</strong>
+            <Caption1 style={{ display: 'block', marginTop: 2 }}>
+              AI CV Birds: <strong>{page1Analytics.cvEstimatedBirds.toLocaleString()}</strong> (AI-Generated) ·
+              Recorded Flocks: <strong>{page1Analytics.totalBirds.toLocaleString()}</strong> (Farm Ledger) ·
+              7-Day Egg Forecast: <strong>{page1Analytics.sevenDayEggForecast.toLocaleString()} eggs</strong> (Estimated) ·
+              Vision Sessions: <strong>{page1Analytics.visionSessionsCount}</strong> (Human-Reviewed) ·
+              Coop Temp: <strong>{page1Analytics.avgHouseTempC}°C</strong>
+            </Caption1>
+          </div>
+          <div className="row-actions">
+            <Badge appearance="tint" color="informative">{actor ? actor.activeRoleId.replace(/_/g, ' ') : 'farmer'}</Badge>
+            <Button size="small" appearance="outline" onClick={() => navigate('/smart-production')}>
+              Open Page 1 Smart Production →
+            </Button>
+          </div>
+        </div>
+      </Card>
 
       {/* Core 3-Column Visual Stage: Farmer Hero | Interactive Credit Wallet | Radiant Coin + 4-Step Flow */}
       <section className="fcc-visual-stage" aria-label="Flockora Credit Coin ecosystem overview">
@@ -1301,6 +1387,61 @@ export function FlockoraCreditCoinPage() {
               No monitoring reports generated yet. Click “Generate Scheduled Monitoring Report” to produce an evidence-backed lender snapshot.
             </Caption1>
           )}
+
+          {/* Farmer Lender Consent Controls & Credit Audit Trail */}
+          <Card className="content-card" style={{ marginTop: 14, background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+            <div className="split-row wrap-row">
+              <div>
+                <strong>Farmer-Controlled Lender Data Consent &amp; Audit Trail</strong>
+                <Caption1 style={{ display: 'block', marginTop: 2 }}>
+                  Grant time-limited monitoring visibility or revoke external lender access at any time. Every permission change and verification event is logged.
+                </Caption1>
+              </div>
+              <div className="row-actions">
+                <Button size="small" appearance="outline" onClick={() => handleGrantLenderConsent(institutionName, Number(monitoringIntervalDays) || 14)}>
+                  Grant {Number(monitoringIntervalDays) || 14}-Day Lender Consent ({institutionName})
+                </Button>
+              </div>
+            </div>
+
+            <div className="expanded-list" style={{ marginTop: 10 }}>
+              {state.disclosures.slice(0, 4).map((disc) => (
+                <div className="expanded-list-item" key={disc.id}>
+                  <div>
+                    <strong>{disc.partner} — {disc.record}</strong>
+                    <small>{disc.purpose} · {disc.status}{disc.expiresAt ? ` · Expires ${disc.expiresAt}` : ''}</small>
+                  </div>
+                  <div className="row-actions">
+                    <Badge appearance="tint" color={disc.status === 'Revoked' ? 'danger' : 'success'}>
+                      {disc.status}
+                    </Badge>
+                    {disc.status !== 'Revoked' ? (
+                      <Button size="small" appearance="subtle" onClick={() => handleRevokeLenderConsent(disc.id, disc.partner)}>
+                        Revoke Consent
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {state.audit.length > 0 ? (
+              <div style={{ marginTop: 10 }}>
+                <Caption1><strong>Recent Financial &amp; Consent Audit Log:</strong></Caption1>
+                <div className="expanded-list" style={{ marginTop: 6 }}>
+                  {state.audit.slice(0, 4).map((a) => (
+                    <div className="expanded-list-item" key={a.id}>
+                      <div>
+                        <strong>{a.action}</strong>
+                        <small>{a.detail}</small>
+                      </div>
+                      <Badge appearance="tint" color="informative">{a.occurredAt}</Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </Card>
         </Card>
       ) : null}
 

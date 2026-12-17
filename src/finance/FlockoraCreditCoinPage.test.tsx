@@ -162,5 +162,22 @@ describe('Flockora Credit Coin (FCC) Independent Page & 4-Step Flow', () => {
       expect(screen.getAllByText(/Needs Verification \(Missing Feed\)/i).length).toBeGreaterThanOrEqual(2);
       expect(screen.getAllByText(/NEVER treated as proof that poultry assets disappeared/i).length).toBeGreaterThanOrEqual(2);
     });
+
+    // Connected Page 1 Production Evidence & Farmer-Controlled Lender Consent
+    expect(screen.getByText(/Connected Page 1 Production Evidence/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Open Page 1 Smart Production/i })).toBeInTheDocument();
+    expect(screen.getByText(/Farmer-Controlled Lender Data Consent & Audit Trail/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Grant 14-Day Lender Consent/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Granted 14-day production evidence consent/i)).toBeInTheDocument();
+    });
+
+    const revokeBtns = screen.getAllByRole('button', { name: /Revoke Consent/i });
+    fireEvent.click(revokeBtns[0]!);
+    await waitFor(() => {
+      expect(screen.getByText(/Revoked data access consent/i)).toBeInTheDocument();
+      expect(screen.getByText(/Recent Financial & Consent Audit Log:/i)).toBeInTheDocument();
+    });
   }, 30000);
 });

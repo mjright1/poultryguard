@@ -51,6 +51,8 @@ describe('5-Model Integrated Ecosystem: Circular Economy & Community Protection'
 
     expect(await screen.findByText(/Automated Poultry Waste-to-Wealth & Recovery/i)).toBeInTheDocument();
     expect(screen.getByText(/Engineering Estimate & Market Simulation Notice/i)).toBeInTheDocument();
+    expect(screen.getByText(/Strict Biosecurity Exclusion — Dead or Diseased Birds/i)).toBeInTheDocument();
+    expect(screen.getByText(/Estimated vs\. Measured & Sold Waste Accountability/i)).toBeInTheDocument();
 
     // Log manure harvest
     fireEvent.click(screen.getByRole('button', { name: /Record Manure Collection Batch/i }));
@@ -58,11 +60,18 @@ describe('5-Model Integrated Ecosystem: Circular Economy & Community Protection'
       expect(screen.getByText(/Recorded \d+ kg manure collection/i)).toBeInTheDocument();
     });
 
-    // Switch to Fertilizer Marketplace & publish compost lot
+    // Switch to Fertilizer Marketplace, publish compost lot, and record buyer offtake
     fireEvent.click(screen.getByRole('tab', { name: /Fertilizer Marketplace/i }));
     fireEvent.click(await screen.findByRole('button', { name: /Publish Organic Fertilizer Lot/i }));
     await waitFor(() => {
       expect(screen.getByText(/published to Circular Marketplace/i)).toBeInTheDocument();
+    });
+
+    const offtakeBtns = screen.getAllByRole('button', { name: /Notify Buyer & Record Offtake/i });
+    fireEvent.click(offtakeBtns[0]!);
+    await waitFor(() => {
+      expect(screen.getByText(/Recorded Waste Offtake & Buyer Transactions:/i)).toBeInTheDocument();
+      expect(screen.getByText(/diverted, UGX/i)).toBeInTheDocument();
     });
 
     // Switch to Biogas Opportunities & save digester sizing

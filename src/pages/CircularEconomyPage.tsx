@@ -24,28 +24,70 @@ import {
   FlashRegular,
   InfoRegular,
   LeafTwoRegular,
+  ShieldCheckmarkRegular,
   ShoppingBagRegular,
+  WarningRegular,
 } from '@fluentui/react-icons';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
-import type { ManureBatchLog } from '../api/types';
+import type { Language, ManureBatchLog } from '../api/types';
+import { fetchBackendHealth, getApiBaseUrl, type BackendHealthStatus } from '../api/backendClient';
 import { SEED_CIRCULAR_ECONOMY } from '../circular/circularSeed';
 import { computeEcosystemAutomation } from '../ecosystem/automationEngine';
+import { computeSmartProductionAnalytics } from '../production/smartProductionEngine';
 import { HeroPanel, PageTitle } from '../components/PagePrimitives';
+import { useAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
 import { resolveActiveFarmContext } from '../utils/farmContext';
 import { currentTimeLabel, makeAudit, makeRecordId } from '../utils/records';
 
 type CircularTab = 'manure' | 'fertilizer' | 'biogas' | 'partners';
 
+interface WasteSaleTransaction {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  buyerName: string;
+  bagsSold: number;
+  kgDiverted: number;
+  totalRevenueUgx: number;
+  recordedAt: string;
+}
+
+const CIRCULAR_LOCALE: Record<'en' | 'lg' | 'nyn' | 'ttj', { title: string; lead: string }> = {
+  en: {
+    title: 'Circular Economy & Waste-to-Wealth',
+    lead: 'Converts Page 1 flock & feed production records into automated manure estimates, measured collection logs, organic fertilizer transactions, biogas energy sizing, and recovery partnerships.',
+  },
+  lg: {
+    title: 'Okukyusa Ebisasiro Okufunamu Ensimbi (Circular Economy)',
+    lead: 'Kikwataganya obungi bw’enkoko ku Page 1 okubala kalimbwe, okutunda ebigimusa ebiva mu kalimbwe, amasannyalaze ga biogas, n’okukuuma obuyonjo.',
+  },
+  nyn: {
+    title: 'Okukozesa Ebyanda n’Ebigimusa (Circular Economy)',
+    lead: 'Nikitwara ebibaro by’enkoko aha Page 1 okubora obusani bw’ebigimusa, biogas, n’abaguzyi b’ebigimusa abahikire.',
+  },
+  ttj: {
+    title: 'Okukora Ebigimusa n’Amaani ga Biogas (Circular Economy)',
+    lead: 'Kikwataganya ebibaro by’enkoko kuruga aha Page 1 okubora obusa, ebigimusa, hamu n’amasannyalaze ga biogas.',
+  },
+};
+
+function resolveCircularLocale(lang: Language) {
+  if (lang === 'lg' || lang === 'nyn' || lang === 'ttj') return CIRCULAR_LOCALE[lang];
+  return CIRCULAR_LOCALE.en;
+}
+
 export function CircularEconomyPage() {
   const { state, dispatch } = useFarm();
+  const { actor, can } = useAuth();
   const inRouter = useInRouterContext();
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const location = inRouter ? useLocation() : null;
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const navigate = inRouter ? useNavigate() : null;
   const farmCtx = resolveActiveFarmContext(state);
+  const circularLocale = resolveCircularLocale(state.settings.language);
 
   const requestedTab = useMemo<CircularTab>(() => {
     const q = new URLSearchParams(location?.search ?? '').get('tab');
@@ -58,9 +100,23 @@ export function CircularEconomyPage() {
     setActiveTab(requestedTab);
   }, [requestedTab]);
 
+  const [backendHealth, setBackendHealth] = useState<BackendHealthStatus | null>(null);
+  useEffect(() => {
+    if (!getApiBaseUrl()) return;
+    let cancelled = false;
+    void fetchBackendHealth().then((status) => {
+      if (!cancelled) setBackendHealth(status);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const automation = useMemo(() => computeEcosystemAutomation(state), [state]);
+  const page1Analytics = useMemo(() => computeSmartProductionAnalytics(state), [state]);
   const circularMetrics = automation.module5CircularEconomy;
   const circular = state.extension.circularEconomy ?? SEED_CIRCULAR_ECONOMY;
+  const canEditCircular = actor ? can('edit', 'farm_records').allowed || actor.activeRoleId === 'farmer' || actor.activeRoleId === 'farm_manager' : true;
 
   // Form states: Manure Log
   const [manureHouse, setManureHouse] = useState(state.extension.houses[0]?.name ?? 'House 1');
@@ -74,8 +130,58 @@ export function CircularEconomyPage() {
   const [lotRegion, setLotRegion] = useState(farmCtx.activeFarmLocation || 'Kampala & Wakiso');
   const [lotBags, setLotBags] = useState(String(Math.max(5, Math.round(circularMetrics.estimatedCompostBags50KgMonth / 2))));
   const [lotPrice, setLotPrice] = useState('25000');
+  const [matchedBuyer, setMatchedBuyer] = useState(
+    SEED_CIRCULAR_ECONOMY.recoveryPartners[0]?.name ?? 'Wakiso GreenSoil Organics Co-op',
+  );
+  const [wasteTransactions, setWasteTransactions] = useState<WasteSaleTransaction[]>([
+    {
+      id: 'WTX-2026-01',
+      listingId: 'fert-1',
+      listingTitle: 'Solar-Cured Poultry Litter Organic Compost (50 kg)',
+      buyerName: 'Kabarole Highland Coffee & Matooke Union',
+      bagsSold: 6,
+      kgDiverted: 300,
+      totalRevenueUgx: 144000,
+      recordedAt: '2026-12-15 · Settled',
+    },
+  ]);
 
   const [feedback, setFeedback] = useState('');
+
+  const listedFertilizerKg = circular.fertilizerListings.reduce(
+    (sum, lot) => sum + lot.bagsAvailable * lot.bagWeightKg,
+    0,
+  );
+  const realizedWasteRevenueUgx = wasteTransactions.reduce((sum, tx) => sum + tx.totalRevenueUgx, 0);
+  const realizedWasteSoldKg = wasteTransactions.reduce((sum, tx) => sum + tx.kgDiverted, 0);
+
+  const handleRecordWasteTransaction = (listing: (typeof circular.fertilizerListings)[number]) => {
+    const bagsSold = Math.min(4, Math.max(1, listing.bagsAvailable));
+    const kgDiverted = bagsSold * listing.bagWeightKg;
+    const revenue = bagsSold * listing.pricePerBagUgx;
+    const id = makeRecordId('WTX').toUpperCase();
+    const tx: WasteSaleTransaction = {
+      id,
+      listingId: listing.id,
+      listingTitle: listing.title,
+      buyerName: matchedBuyer,
+      bagsSold,
+      kgDiverted,
+      totalRevenueUgx: revenue,
+      recordedAt: `Today · ${currentTimeLabel()}`,
+    };
+    setWasteTransactions((prev) => [tx, ...prev]);
+    dispatch({
+      type: 'add-audit',
+      audit: makeAudit(
+        'Matched circular waste buyer & recorded offtake',
+        `${id} · ${matchedBuyer} · ${bagsSold} bags (${kgDiverted} kg) · UGX ${revenue.toLocaleString()}`,
+      ),
+    });
+    setFeedback(
+      `Notified ${matchedBuyer} and recorded waste offtake ${id}: ${bagsSold} bags (${kgDiverted} kg diverted, UGX ${revenue.toLocaleString()}).`,
+    );
+  };
 
   const handleLogManure = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -151,16 +257,16 @@ export function CircularEconomyPage() {
     <div className="page-stack">
       <PageTitle
         eyebrow="MODULE 5 · WASTE-TO-WEALTH & RECOVERY"
-        title="Circular Economy & Waste-to-Wealth"
-        description="Converts Module 1 flock & feed production records into automated manure tracking, organic fertilizer lots, biogas energy sizing, and recovery partnerships."
+        title={circularLocale.title}
+        description={circularLocale.lead}
       />
 
       <HeroPanel
         eyebrow="MODULE 5 · MANURE TRACKING, FERTILIZER & BIOGAS RECOVERY"
         title="Automated Poultry Waste-to-Wealth & Recovery"
-        description={`Linked to ${circularMetrics.totalBirds.toLocaleString()} live birds (${farmCtx.activeFarmName}) — refreshes compost, biogas, and CO₂e mitigation figures continuously as flock counts update.`}
+        description={`Linked to Page 1 (${page1Analytics.totalBirds.toLocaleString()} live birds · ${page1Analytics.eggsToday} eggs today at ${farmCtx.activeFarmName}) — refreshes compost, biogas, and CO₂e mitigation figures continuously as flock counts update.`}
         statusLabel={`${circularMetrics.estimatedBiogasM3Day} m³/day Biogas Est.`}
-        statusDetail={`${circularMetrics.estimatedDailyManureKg} kg/day manure · Continuous loop`}
+        statusDetail={`${circularMetrics.estimatedDailyManureKg} kg/day manure · ${backendHealth?.reachable ? backendHealth.database_engine : `Offline Sync (${state.syncQueue.length} queued)`}`}
         heroImage="images/hero-chickens.jpg"
         primaryAction={
           <Button appearance="primary" onClick={() => setActiveTab('manure')}>
@@ -168,19 +274,75 @@ export function CircularEconomyPage() {
           </Button>
         }
         secondaryAction={
-          <Button appearance="outline" onClick={() => navigate?.('/')}>
-            Back to 5-Module Hub
-          </Button>
+          <div className="row-actions">
+            <Button appearance="outline" onClick={() => navigate?.('/smart-production')}>
+              Open Page 1 Smart Production →
+            </Button>
+            <Button appearance="outline" onClick={() => navigate?.('/')}>
+              Back to 5-Module Hub
+            </Button>
+          </div>
         }
       />
 
       <MessageBar intent="info">
         <InfoRegular />
         <MessageBarBody>
-          <MessageBarTitle>Engineering Estimate &amp; Market Simulation Notice</MessageBarTitle>
+          <MessageBarTitle>Engineering Estimate &amp; Market Simulation Notice ({actor ? actor.activeRoleId.replace(/_/g, ' ') : 'farmer'})</MessageBarTitle>
           {circularMetrics.methodologyDisclosure} Starter fertilizer buyers and biogas EPC partners shown here are labeled demonstration profiles until direct agreements are signed.
         </MessageBarBody>
       </MessageBar>
+
+      <MessageBar intent="warning">
+        <WarningRegular />
+        <MessageBarBody>
+          <MessageBarTitle>Strict Biosecurity Exclusion — Dead or Diseased Birds</MessageBarTitle>
+          Diseased or dead birds are NEVER routed into compost piles, fertilizer bags, or biogas digesters. Report unusual mortality directly to Veterinary Biosecurity &amp; Disease Surveillance for safe burial or incineration.
+          {navigate ? (
+            <Button size="small" appearance="subtle" style={{ marginLeft: 8 }} onClick={() => navigate('/disease-intelligence')}>
+              Open Page 2 Biosecurity Protocol →
+            </Button>
+          ) : null}
+        </MessageBarBody>
+      </MessageBar>
+
+      {/* Connected Page 1 Feed + Estimated vs Measured vs Verified Ledger */}
+      <Card className="panel-card" style={{ background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+        <div className="panel-card-head">
+          <strong>Estimated vs. Measured &amp; Sold Waste Accountability</strong>
+          <Badge appearance="tint" color="informative">Source-Separated Ledger</Badge>
+        </div>
+        <div className="metric-grid" style={{ marginTop: 10 }}>
+          <Card className="kpi-stat-card">
+            <div className="kpi-stat-meta">
+              <span className="kpi-stat-label">Estimated Monthly Generation</span>
+              <strong className="kpi-stat-value">{circularMetrics.estimatedMonthlyManureKg.toLocaleString()} kg</strong>
+              <span className="kpi-stat-delta kpi-delta--amber">Estimated from {page1Analytics.totalBirds.toLocaleString()} birds</span>
+            </div>
+          </Card>
+          <Card className="kpi-stat-card">
+            <div className="kpi-stat-meta">
+              <span className="kpi-stat-label">Measured Collected Manure</span>
+              <strong className="kpi-stat-value">{circularMetrics.loggedManureKg.toLocaleString()} kg</strong>
+              <span className="kpi-stat-delta kpi-delta--green">Farmer-Measured ({circular.manureLogs.length} batches)</span>
+            </div>
+          </Card>
+          <Card className="kpi-stat-card">
+            <div className="kpi-stat-meta">
+              <span className="kpi-stat-label">Listed Fertilizer Stock</span>
+              <strong className="kpi-stat-value">{listedFertilizerKg.toLocaleString()} kg</strong>
+              <span className="kpi-stat-delta kpi-delta--blue">Processed Lots ({circular.fertilizerListings.length} active)</span>
+            </div>
+          </Card>
+          <Card className="kpi-stat-card">
+            <div className="kpi-stat-meta">
+              <span className="kpi-stat-label">Recorded Offtake Revenue</span>
+              <strong className="kpi-stat-value">UGX {realizedWasteRevenueUgx.toLocaleString()}</strong>
+              <span className="kpi-stat-delta kpi-delta--green">Verified Sales ({realizedWasteSoldKg.toLocaleString()} kg sold)</span>
+            </div>
+          </Card>
+        </div>
+      </Card>
 
       {feedback ? <div className="inline-success" role="status">{feedback}</div> : null}
 
@@ -321,7 +483,7 @@ export function CircularEconomyPage() {
                 <Textarea value={manureNotes} onChange={(_, d) => setManureNotes(d.value)} placeholder="e.g. Turned deep litter shavings, moisture ~30%..." />
               </Field>
               <div className="hero-actions expanded-form__wide">
-                <Button type="submit" appearance="primary" icon={<CheckmarkCircleRegular />}>
+                <Button type="submit" appearance="primary" icon={<CheckmarkCircleRegular />} disabled={!canEditCircular}>
                   Record Manure Collection Batch
                 </Button>
               </div>
@@ -344,6 +506,31 @@ export function CircularEconomyPage() {
 
         {activeTab === 'fertilizer' && (
           <div className="page-stack" style={{ marginTop: 14 }}>
+            <Card className="panel-card" style={{ background: '#f6fcf8', border: '1px solid #cce7d5' }}>
+              <div className="split-row wrap-row">
+                <div>
+                  <strong>Automated Buyer Matching &amp; Recoverable By-Products Stream</strong>
+                  <Caption1 style={{ display: 'block', marginTop: 2 }}>
+                    Eligible streams: Solar-cured poultry litter, clean washed feathers &amp; woven feed sacks. Match any active fertilizer lot below with a verified regional buyer.
+                  </Caption1>
+                </div>
+                <Field label="Target Matched Buyer">
+                  <Dropdown
+                    aria-label="Matched circular buyer"
+                    value={matchedBuyer}
+                    selectedOptions={[matchedBuyer]}
+                    onOptionSelect={(_, d) => { if (d.optionValue) setMatchedBuyer(String(d.optionValue)); }}
+                  >
+                    {circular.recoveryPartners.map((partner) => (
+                      <Option key={partner.id} value={partner.name} text={partner.name}>
+                        {partner.name} ({partner.region})
+                      </Option>
+                    ))}
+                  </Dropdown>
+                </Field>
+              </div>
+            </Card>
+
             <form className="expanded-form" onSubmit={handlePublishFertilizerLot}>
               <Field label="Organic Fertilizer Lot Title" required>
                 <Input value={lotTitle} onChange={(_, d) => setLotTitle(d.value)} />
@@ -358,7 +545,7 @@ export function CircularEconomyPage() {
                 <Input type="number" min={5000} step={1000} value={lotPrice} onChange={(_, d) => setLotPrice(d.value)} />
               </Field>
               <div className="hero-actions expanded-form__wide">
-                <Button type="submit" appearance="primary" icon={<ShoppingBagRegular />}>
+                <Button type="submit" appearance="primary" icon={<ShoppingBagRegular />} disabled={!canEditCircular}>
                   Publish Organic Fertilizer Lot
                 </Button>
                 {navigate ? (
@@ -380,9 +567,29 @@ export function CircularEconomyPage() {
                     {lot.supplierFarm} · {lot.region} · {lot.bagsAvailable} × {lot.bagWeightKg} kg bags · <strong>UGX {lot.pricePerBagUgx.toLocaleString()}/bag</strong>
                   </Caption1>
                   <Body1 style={{ marginTop: 6, fontSize: 13 }}>{lot.npkEstimateNote}</Body1>
+                  <div className="hero-actions" style={{ marginTop: 10 }}>
+                    <Button size="small" appearance="outline" icon={<ShieldCheckmarkRegular />} onClick={() => handleRecordWasteTransaction(lot)}>
+                      Notify Buyer &amp; Record Offtake
+                    </Button>
+                  </div>
                 </Card>
               ))}
             </div>
+
+            {wasteTransactions.length > 0 ? (
+              <div className="expanded-list" style={{ marginTop: 10 }}>
+                <Caption1><strong>Recorded Waste Offtake &amp; Buyer Transactions:</strong></Caption1>
+                {wasteTransactions.map((tx) => (
+                  <div className="expanded-list-item" key={tx.id}>
+                    <div>
+                      <strong>{tx.id} · {tx.buyerName}</strong>
+                      <small>{tx.listingTitle} · {tx.bagsSold} bags ({tx.kgDiverted} kg diverted) · {tx.recordedAt}</small>
+                    </div>
+                    <Badge appearance="tint" color="success">UGX {tx.totalRevenueUgx.toLocaleString()}</Badge>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
         )}
 
