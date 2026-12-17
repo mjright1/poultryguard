@@ -50,6 +50,7 @@ import {
 } from '../disease/diseaseSeed';
 import { getHuaweiServiceStatuses } from '../cloud/huaweiAdapters';
 import { compassBearing, haversineKm } from '../geo/geoUtils';
+import { SEED_HERBAL_NETWORK } from '../herbal/herbalSeed';
 import { useOptionalAuth } from '../state/AuthProvider';
 import { useFarm } from '../state/FarmProvider';
 import { resolveActiveFarmContext } from '../utils/farmContext';
@@ -57,7 +58,35 @@ import { currentTimeLabel, makeAudit, makeRecordId } from '../utils/records';
 import { AppDialog } from '../components/AppDialog';
 import { FormError, HeroPanel, PageTitle, SectionHeading } from '../components/PagePrimitives';
 
-type DiseaseTab = 'regional' | 'own_farm' | 'preventive';
+type DiseaseTab = 'regional' | 'own_farm' | 'preventive' | 'herbal_centre';
+
+function assetUrl(path: string): string {
+  const base = import.meta.env.BASE_URL || '/';
+  return `${base.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
+}
+
+const LOCALIZED_OUTBREAK_BANNER: Record<'en' | 'lg' | 'nyn' | 'ttj', { title: string; alertText: string; vetNote: string }> = {
+  en: {
+    title: 'Suspected vs Confirmed Alert Policy (English)',
+    alertText: 'Nearby farm alerts remain Suspected Risk (Unverified) until a licensed Veterinarian verifies clinical/lab samples. Scientific Latin names stay visible beside local herb names.',
+    vetNote: 'Never replace vaccination (Newcastle, Gumboro) or veterinary care with unverified herbs.',
+  },
+  lg: {
+    title: 'Obubaka bw’Obulwadde n’Obutonde (Luganda)',
+    alertText: 'Okulabula okuva mu baliranwa kusigala nga Kuteeberezebwa (Unverified) okutuusa omusawo w’ebisolo ng’akakasizza. Amannya ga sayansi gasigala ku buli kimera.',
+    vetNote: 'Eddagala ly’obutonde eritamanyiddwa teriddira kugema (Newcastle, Gumboro) oba okujjanjaba kw’omusawo.',
+  },
+  nyn: {
+    title: 'Okurabura kw’Endwara n’Ebitondo (Runyankole)',
+    alertText: 'Okurabura okuruga aha mirirano nikuguma nk’eky’okuteebereza okuhitsya omushaho w’amatungo ahamize. Amaziina ga sayansi nigagumaho.',
+    vetNote: 'Ebibabi bitahamibwe tibirikudira okugema (Newcastle, Gumboro) ninga omushaho w’amatungo.',
+  },
+  ttj: {
+    title: 'Okurabura kw’Endwara n’Emiti ya Bulyo (Rutooro · Fort Portal)',
+    alertText: 'Okurabura kw’okuruga ha bariranwa kukusigara kuli kw’okutebereza okuhika omusawo w’ebisoro obwakagumya. Amaziina ga sayansi gagasigaraho.',
+    vetNote: 'Emiti etagumizibwe titekereza kugema (Newcastle, Gumboro) oba obujanjabi bw’omusawo.',
+  },
+};
 
 function statusBadgeProps(status: DiseaseReportStatus): {
   label: string;
@@ -126,14 +155,47 @@ export function DiseaseIntelligencePage() {
     [allReports, canViewOwnFarmHealth],
   );
 
-  const regionalReports = visibleReports.filter((r) => r.scope === 'regional_shared');
+  const [activeTab, setActiveTab] = useState<DiseaseTab>('regional');
+  const [zoneRadiusFilterKm, setZoneRadiusFilterKm] = useState<number>(25);
+  const [herbalSearch, setHerbalSearch] = useState('');
+  const [herbalRegionFilter, setHerbalRegionFilter] = useState<'all' | 'Fort Portal' | 'Wakiso' | 'Mukono'>('all');
+  const [showResearchPendingHerbs, setShowResearchPendingHerbs] = useState(false);
+  const [mediaCheckNote, setMediaCheckNote] = useState<string | null>(null);
+
+  const regionalReports = visibleReports.filter(
+    (r) =>
+      r.scope === 'regional_shared' &&
+      (zoneRadiusFilterKm >= 1000 || haversineKm(farmOriginLat, farmOriginLng, r.latitude, r.longitude) <= zoneRadiusFilterKm),
+  );
   const ownFarmReports = visibleReports.filter((r) => r.scope === 'own_farm');
+  const activeLanguage = state.settings.language;
+  const localizedKey: 'en' | 'lg' | 'nyn' | 'ttj' =
+    activeLanguage === 'lg' || activeLanguage === 'nyn' || activeLanguage === 'ttj' ? activeLanguage : 'en';
+  const localizedBanner = LOCALIZED_OUTBREAK_BANNER[localizedKey];
+  const herbalNetwork = state.extension.herbalNetwork ?? SEED_HERBAL_NETWORK;
+  const filteredHerbalCentreRecords = useMemo(() => {
+    return herbalNetwork.records.filter((rec) => {
+      const isApproved = rec.reviewStatus === 'approved_for_educational_publication';
+      if (!isApproved && !showResearchPendingHerbs) return false;
+      if (herbalRegionFilter !== 'all') {
+        const regionText = (rec.availabilityRegion ?? 'Wakiso & Kampala').toLowerCase();
+        if (!regionText.includes(herbalRegionFilter.toLowerCase())) return false;
+      }
+      const q = herbalSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        rec.commonName.toLowerCase().includes(q) ||
+        rec.scientificName.toLowerCase().includes(q) ||
+        Object.values(rec.localNames).some((n) => n?.toLowerCase().includes(q)) ||
+        rec.keywords.some((k) => k.toLowerCase().includes(q))
+      );
+    });
+  }, [herbalNetwork.records, showResearchPendingHerbs, herbalRegionFilter, herbalSearch]);
   const riskSummary = useMemo(
     () => computeFarmDiseaseRisk(state, allReports, farmOriginLat, farmOriginLng),
     [state, allReports, farmOriginLat, farmOriginLng],
   );
 
-  const [activeTab, setActiveTab] = useState<DiseaseTab>('regional');
   const [selectedReportId, setSelectedReportId] = useState<string>(visibleReports[0]?.id ?? 'dis-reg-2');
   const selectedReport =
     visibleReports.find((r) => r.id === selectedReportId) ?? visibleReports[0] ?? null;
@@ -525,6 +587,15 @@ export function DiseaseIntelligencePage() {
                   >
                     Request Veterinary Support
                   </Button>
+                  {navigate ? (
+                    <Button
+                      size="small"
+                      appearance="secondary"
+                      onClick={() => navigate('/credit-coin?tab=request&emergency=disease_outbreak')}
+                    >
+                      Emergency Biosecurity Credit (FCC)
+                    </Button>
+                  ) : null}
 
                   {canVerifyCase && selectedReport.verificationStatus === 'suspected_unverified' && (
                     <div className="inline-actions" style={{ flexWrap: 'wrap' }}>
@@ -555,22 +626,53 @@ export function DiseaseIntelligencePage() {
         </div>
       </section>
 
-      {/* Detailed Tabs: Regional Shared Reports vs Own-Farm Multi-Modal Observations */}
+      {/* Localized Biosecurity & Herbal Truthfulness Notice reacting to active language */}
+      <MessageBar intent="info">
+        <ShieldCheckmarkRegular />
+        <MessageBarBody>
+          <MessageBarTitle>{localizedBanner.title}</MessageBarTitle>
+          {localizedBanner.alertText} — <strong>{localizedBanner.vetNote}</strong>
+        </MessageBarBody>
+      </MessageBar>
+
+      {/* Detailed Tabs: Regional Shared Reports vs Own-Farm vs Preventive vs Local Herbal Research Centre */}
       <Card className="panel-card">
-        <TabList
-          selectedValue={activeTab}
-          onTabSelect={(_, d) => setActiveTab(d.value as DiseaseTab)}
-        >
-          <Tab value="regional" icon={<GlobeLocationRegular />}>
-            Regional Shared Alerts <Badge appearance="tint">{regionalReports.length}</Badge>
-          </Tab>
-          <Tab value="own_farm" icon={<BuildingRegular />}>
-            Own-Farm Signals &amp; Sensors <Badge appearance="tint">{ownFarmReports.length}</Badge>
-          </Tab>
-          <Tab value="preventive" icon={<ShieldCheckmarkRegular />}>
-            Symptom Preventive Guide
-          </Tab>
-        </TabList>
+        <div className="split-row wrap-row" style={{ marginBottom: 8 }}>
+          <TabList
+            selectedValue={activeTab}
+            onTabSelect={(_, d) => setActiveTab(d.value as DiseaseTab)}
+          >
+            <Tab value="regional" icon={<GlobeLocationRegular />}>
+              Regional Shared Alerts <Badge appearance="tint">{regionalReports.length}</Badge>
+            </Tab>
+            <Tab value="own_farm" icon={<BuildingRegular />}>
+              Own-Farm Signals &amp; Sensors <Badge appearance="tint">{ownFarmReports.length}</Badge>
+            </Tab>
+            <Tab value="herbal_centre" icon={<HeartPulseRegular />}>
+              Local Herbal Solutions &amp; Research <Badge appearance="tint" color="success">{filteredHerbalCentreRecords.length}</Badge>
+            </Tab>
+            <Tab value="preventive" icon={<ShieldCheckmarkRegular />}>
+              Symptom Preventive Guide
+            </Tab>
+          </TabList>
+
+          {activeTab === 'regional' ? (
+            <Field label="Configurable Risk Zone Radius" style={{ minWidth: 200 }}>
+              <Dropdown
+                aria-label="Risk zone radius km"
+                value={zoneRadiusFilterKm >= 1000 ? 'All Pilot Corridors (Incl. Fort Portal)' : `Within ${zoneRadiusFilterKm} km`}
+                selectedOptions={[String(zoneRadiusFilterKm)]}
+                onOptionSelect={(_, d) => {
+                  if (d.optionValue) setZoneRadiusFilterKm(Number(d.optionValue));
+                }}
+              >
+                <Option value="5" text="Within 5 km">Within 5 km (Immediate Perimeter)</Option>
+                <Option value="25" text="Within 25 km">Within 25 km (District Radius)</Option>
+                <Option value="1000" text="All Pilot Corridors (Incl. Fort Portal)">All Pilot Corridors (Incl. Fort Portal)</Option>
+              </Dropdown>
+            </Field>
+          ) : null}
+        </div>
 
         {activeTab === 'regional' && (
           <div className="fc-table-wrap" style={{ marginTop: 14 }}>
@@ -665,6 +767,29 @@ export function DiseaseIntelligencePage() {
                   </div>
                 </div>
 
+                <Card className="panel-card" style={{ background: '#f8fbf9', border: '1px solid #cce3d3' }}>
+                  <div className="split-row wrap-row">
+                    <div>
+                      <strong>Poultry Image &amp; Video Symptom Pre-Screen (Local Check)</strong>
+                      <Caption1 style={{ display: 'block' }}>
+                        Upload bird posture, eye, or dropping photos/videos to prepare a structured veterinary escalation (automated avian pathology awaits ModelArts weights).
+                      </Caption1>
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*,video/*"
+                      aria-label="Upload poultry symptom photo or video"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) {
+                          setMediaCheckNote(`Attached "${f.name}" (${Math.max(1, Math.round(f.size / 1024))} KB) — staged for veterinarian review; no automated clinical diagnosis is claimed offline.`);
+                        }
+                      }}
+                    />
+                  </div>
+                  {mediaCheckNote ? <Caption1 style={{ marginTop: 6, color: '#14532d', fontWeight: 600 }}>{mediaCheckNote}</Caption1> : null}
+                </Card>
+
                 {ownFarmReports.map((rep) => (
                   <Card key={rep.id} className="panel-card">
                     <div className="split-row wrap-row">
@@ -683,6 +808,121 @@ export function DiseaseIntelligencePage() {
                 ))}
               </>
             )}
+          </div>
+        )}
+
+        {activeTab === 'herbal_centre' && (
+          <div className="page-stack" style={{ marginTop: 14 }}>
+            <MessageBar intent="warning">
+              <WarningRegular />
+              <MessageBarBody>
+                <MessageBarTitle>Local Herbal Solutions &amp; Research Centre · Scientific Rigor Guardrail</MessageBarTitle>
+                Distinguishes scientifically supported educational uses from traditional practices requiring further research. Unverified herbs are never presented as proven cures for Newcastle, Gumboro, or bacterial outbreaks. Scientific Latin names are always preserved.
+              </MessageBarBody>
+            </MessageBar>
+
+            <div className="filters-row" style={{ alignItems: 'end' }}>
+              <Field label="Search herbs, local names, or support area">
+                <Input
+                  value={herbalSearch}
+                  onChange={(_, d) => setHerbalSearch(d.value)}
+                  placeholder="e.g. Kigaji, Neem, Moringa, Fort Portal, biosecurity..."
+                />
+              </Field>
+              <Field label="Location-based discovery">
+                <Dropdown
+                  aria-label="Filter herbal resources by region"
+                  value={
+                    herbalRegionFilter === 'all'
+                      ? 'All Uganda Pilot Regions'
+                      : herbalRegionFilter === 'Fort Portal'
+                        ? 'Fort Portal (Kabarole) & Western'
+                        : herbalRegionFilter
+                  }
+                  selectedOptions={[herbalRegionFilter]}
+                  onOptionSelect={(_, d) => {
+                    if (d.optionValue) setHerbalRegionFilter(d.optionValue as typeof herbalRegionFilter);
+                  }}
+                >
+                  <Option value="all" text="All Uganda Pilot Regions">All Uganda Pilot Regions</Option>
+                  <Option value="Fort Portal" text="Fort Portal (Kabarole) & Western">Fort Portal (Kabarole) &amp; Western Uganda</Option>
+                  <Option value="Wakiso" text="Wakiso & Kampala">Wakiso &amp; Kampala</Option>
+                  <Option value="Mukono" text="Mukono">Mukono</Option>
+                </Dropdown>
+              </Field>
+              <Checkbox
+                checked={showResearchPendingHerbs}
+                onChange={(_, d) => setShowResearchPendingHerbs(d.checked === true)}
+                label="Include entries requiring further research"
+              />
+            </div>
+
+            <div className="lv-topic-grid">
+              {filteredHerbalCentreRecords.map((rec) => {
+                const isScientificSupport =
+                  rec.reviewStatus === 'approved_for_educational_publication' &&
+                  rec.scientificValidationLevel !== 'traditional_requires_research';
+                const localizedLocalName = rec.localNames[localizedKey] || rec.localNames.en || rec.commonName;
+                const localizedUse =
+                  rec.traditionalReportedUses[localizedKey] || rec.traditionalReportedUses.en || '';
+                const localizedSafety =
+                  rec.safetyInformation[localizedKey] || rec.safetyInformation.en || '';
+                const localizedVet =
+                  rec.veterinaryGuidance[localizedKey] || rec.veterinaryGuidance.en || '';
+
+                return (
+                  <Card key={rec.id} className="panel-card" style={{ display: 'grid', gap: 10 }}>
+                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                      <img
+                        src={assetUrl(rec.imageUrl || 'images/card-herbs.jpg')}
+                        alt={`${localizedLocalName} (${rec.scientificName})`}
+                        style={{ width: 64, height: 64, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }}
+                      />
+                      <div style={{ display: 'grid', gap: 3 }}>
+                        <strong>{localizedLocalName}</strong>
+                        <Caption1>
+                          <em>{rec.scientificName}</em> · {rec.availabilityRegion ?? 'Wakiso & Kampala'}
+                        </Caption1>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          <Badge appearance="filled" color={isScientificSupport ? 'success' : 'warning'}>
+                            {isScientificSupport
+                              ? 'Research-Supported Education Note'
+                              : 'Traditional Practice — Requires Further Research'}
+                          </Badge>
+                          <Badge appearance="tint" color="informative">
+                            {rec.availabilityStatus ?? 'Locally available'}
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ fontSize: 13 }}>
+                      <strong>Documented Use ({localizedKey.toUpperCase()}): </strong>
+                      <span>{localizedUse}</span>
+                    </div>
+                    <div style={{ fontSize: 12.5, padding: '8px 10px', borderRadius: 8, background: '#fef2f2', color: '#7f1d1d' }}>
+                      <strong>Safety Warning: </strong>
+                      <span>{localizedSafety}</span>
+                    </div>
+                    <div style={{ fontSize: 12 }}>
+                      <strong>Veterinary Guidance: </strong>
+                      <span>{localizedVet}</span>
+                    </div>
+                    <Caption1>
+                      Evidence &amp; Contributors: {rec.contributorName} · {rec.references.join(' | ')}
+                    </Caption1>
+                  </Card>
+                );
+              })}
+            </div>
+
+            {navigate ? (
+              <div className="inline-actions">
+                <Button appearance="outline" onClick={() => navigate('/portal/herbal-network')}>
+                  Open Full FLOCKORA Herbal Network &amp; Verified Suppliers →
+                </Button>
+              </div>
+            ) : null}
           </div>
         )}
 

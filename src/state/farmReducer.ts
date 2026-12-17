@@ -1,6 +1,7 @@
 import type {
   AgriCreditApplication,
   AgriCreditVoucher,
+  AssetMonitoringReport,
   AuditEvent,
   BiologicalCollateralCertificate,
   CreditRepayment,
@@ -34,6 +35,7 @@ import type {
   PartnerRequest,
   RegisteredFarm,
   SyncItem,
+  ValuationRules,
   VisionSession,
   VoucherRedemption,
 } from '../api/types';
@@ -69,9 +71,23 @@ export type FarmAction =
   | { type: 'update-developer-app-status'; appId: string; status: DeveloperApp['status']; approvedScopes?: string[]; log: DeveloperLogEntry; audit: AuditEvent }
   | { type: 'mint-collateral-certificate'; certificate: BiologicalCollateralCertificate; audit: AuditEvent }
   | { type: 'submit-agri-credit-application'; application: AgriCreditApplication; audit: AuditEvent }
-  | { type: 'decide-agri-credit-application'; applicationId: string; decision: 'Approved' | 'Rejected'; decidedBy: string; decidedAt: string; voucher?: AgriCreditVoucher; audit: AuditEvent }
+  | {
+      type: 'decide-agri-credit-application';
+      applicationId: string;
+      decision: 'Approved' | 'Rejected';
+      decidedBy: string;
+      decidedAt: string;
+      interestRatePercent?: number;
+      nextMonitoringDate?: string;
+      repaymentDueDate?: string;
+      lenderConditions?: string;
+      voucher?: AgriCreditVoucher;
+      audit: AuditEvent;
+    }
   | { type: 'redeem-agri-voucher'; voucherId: string; redemption: VoucherRedemption; audit: AuditEvent }
   | { type: 'repay-agri-credit'; repayment: CreditRepayment; audit: AuditEvent }
+  | { type: 'update-valuation-rules'; rules: ValuationRules; audit: AuditEvent }
+  | { type: 'generate-asset-monitoring-report'; report: AssetMonitoringReport; audit: AuditEvent }
   | { type: 'add-market-listing'; listing: MarketplaceListing; audit: AuditEvent }
   | {
       type: 'place-market-order';
@@ -512,6 +528,10 @@ export function farmReducer(state: FarmState, action: FarmAction): FarmState {
                     status: action.decision,
                     decidedBy: action.decidedBy,
                     decidedAt: action.decidedAt,
+                    interestRatePercent: action.interestRatePercent ?? app.interestRatePercent,
+                    nextMonitoringDate: action.nextMonitoringDate ?? app.nextMonitoringDate,
+                    repaymentDueDate: action.repaymentDueDate ?? app.repaymentDueDate,
+                    lenderConditions: action.lenderConditions ?? app.lenderConditions,
                   }
                 : app,
             ),
@@ -559,6 +579,34 @@ export function farmReducer(state: FarmState, action: FarmAction): FarmState {
           agriCredit: {
             ...credit,
             repayments: [action.repayment, ...(credit.repayments ?? [])],
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'update-valuation-rules': {
+      const credit = state.extension.agriCredit ?? structuredClone(SEED_AGRI_CREDIT);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          agriCredit: {
+            ...credit,
+            valuationRules: action.rules,
+          },
+        },
+        audit: [action.audit, ...state.audit],
+      };
+    }
+    case 'generate-asset-monitoring-report': {
+      const credit = state.extension.agriCredit ?? structuredClone(SEED_AGRI_CREDIT);
+      return {
+        ...state,
+        extension: {
+          ...state.extension,
+          agriCredit: {
+            ...credit,
+            monitoringReports: [action.report, ...(credit.monitoringReports ?? [])],
           },
         },
         audit: [action.audit, ...state.audit],

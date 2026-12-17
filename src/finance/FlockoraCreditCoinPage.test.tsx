@@ -62,7 +62,7 @@ describe('Flockora Credit Coin (FCC) Independent Page & 4-Step Flow', () => {
     expect(await screen.findByRole('button', { name: /Mint Biological Collateral Certificate/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Mint Biological Collateral Certificate/i }));
-    expect(await screen.findByText(/Step 1 Complete: Verified farm data into certificate/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Step 1 Complete: Verified poultry asset credential/i)).toBeInTheDocument();
 
     // Advance to Step 2 and submit 500,000 FCC loan request
     fireEvent.click(screen.getByRole('button', { name: /^Request Loan$/i }));
@@ -113,4 +113,54 @@ describe('Flockora Credit Coin (FCC) Independent Page & 4-Step Flow', () => {
       expect(screen.getByText('Cleared')).toBeInTheDocument();
     });
   });
+
+  it('supports configurable valuation rules, emergency financing request, and missing-feed-safe asset monitoring reports', async () => {
+    render(
+      <FluentProvider theme={lightTheme}>
+        <MemoryRouter initialEntries={['/credit-coin?tab=analysis']}>
+          <AuthProvider>
+            <FarmProvider>
+              <Routes>
+                <Route path="/credit-coin" element={<FlockoraCreditCoinPage />} />
+                <Route path="/auth" element={<div>Auth View</div>} />
+              </Routes>
+            </FarmProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </FluentProvider>,
+    );
+
+    // Step 1: Verify Satellite Limitation Notice & Configurable Valuation Rules
+    expect(await screen.findByText(/Satellite = Structure Only \(No Inside Bird Counting\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/traceable digital poultry asset credential/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Valuation Rules/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Valuation rules updated/i)).toBeInTheDocument();
+    });
+
+    // Step 2: Switch to Emergency Financing & submit an urgent disease outbreak request
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Step 2 · Request Loan/i }));
+    const reqTypeCombo = await screen.findByRole('combobox', { name: /Financing request type/i });
+    fireEvent.click(reqTypeCombo);
+    fireEvent.click(await screen.findByRole('option', { name: /Emergency Financing \(Urgent Need\)/i }));
+
+    expect(await screen.findByText(/Automated Emergency Assessment/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Submit Emergency Financing Request/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Financial institution assessment remains independent/i)).toBeInTheDocument();
+    });
+
+    // Step 5: Asset Monitoring & Missing Feed Truthfulness Check
+    fireEvent.click(screen.getByRole('button', { name: /5\. Asset Monitoring/i }));
+    expect(await screen.findByText(/Verification Truthfulness & Privacy Boundaries/i)).toBeInTheDocument();
+    const missingFeedCheckbox = screen.getByRole('checkbox', { name: /Test missing camera \/ satellite feed handling/i });
+    fireEvent.click(missingFeedCheckbox);
+    fireEvent.click(screen.getByRole('button', { name: /Generate Scheduled Monitoring Report/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Needs Verification \(Missing Feed\)/i).length).toBeGreaterThanOrEqual(2);
+      expect(screen.getAllByText(/NEVER treated as proof that poultry assets disappeared/i).length).toBeGreaterThanOrEqual(2);
+    });
+  }, 15000);
 });

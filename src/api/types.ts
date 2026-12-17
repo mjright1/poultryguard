@@ -466,6 +466,10 @@ export interface HerbalKnowledgeRecord {
   reviewNotes?: string;
   keywords: string[];
   updatedAt: string;
+  imageUrl?: string;
+  availabilityRegion?: string;
+  availabilityStatus?: 'Locally available' | 'Seasonal' | 'Research sample';
+  scientificValidationLevel?: 'scientifically_validated_support' | 'traditional_requires_research';
 }
 
 export interface HerbalResearchProject {
@@ -635,6 +639,22 @@ export interface ConnectState {
   developerLogs: DeveloperLogEntry[];
 }
 
+export type EmergencyNeedCategory =
+  | 'feed_shortage'
+  | 'disease_outbreak'
+  | 'veterinary_expense'
+  | 'vaccination_biosecurity'
+  | 'water_equipment_failure'
+  | 'other_emergency';
+
+export interface ValuationRules {
+  layerBirdUgx: number;
+  broilerBirdUgx: number;
+  dualPurposeBirdUgx: number;
+  eggTrayUgx: number;
+  healthAdjustmentFactor: number;
+}
+
 export interface BiologicalCollateralCertificate {
   id: string;
   farmName: string;
@@ -642,6 +662,8 @@ export interface BiologicalCollateralCertificate {
   totalBirds: number;
   flockCount: number;
   trustScore: number;
+  valuationUgx?: number;
+  valuationBreakdown?: string;
   sha256Digest: string;
   bcsMode: 'huawei-bcs-anchored' | 'local-sha256-fallback';
   issuedAt: string;
@@ -656,11 +678,44 @@ export interface AgriCreditApplication {
   institutionName: string;
   requestedAmountUgx: number;
   purpose: string;
+  requestType?: 'input_credit' | 'emergency_financing';
+  emergencyCategory?: EmergencyNeedCategory;
+  emergencySeverity?: 'Urgent (24-48h)' | 'High Priority' | 'Standard';
+  consentGranted?: boolean;
+  authorizedScope?: string[];
+  monitoringIntervalDays?: number;
+  nextMonitoringDate?: string;
+  repaymentDueDate?: string;
+  interestRatePercent?: number;
+  lenderConditions?: string;
   trustScoreAtSubmission: number;
   status: 'Pending independent assessment' | 'Approved' | 'Rejected';
   decidedBy?: string;
   decidedAt?: string;
   createdAt: string;
+}
+
+export interface AssetMonitoringReport {
+  id: string;
+  loanApplicationId?: string;
+  certificateId: string;
+  farmName: string;
+  institutionName: string;
+  scheduledDate: string;
+  generatedAt: string;
+  monitoringWindowOpen: boolean;
+  evidenceSources: {
+    satelliteStructureNote: string;
+    satelliteMode: 'Simulated GIS Perimeter Check' | 'Missing';
+    cvBirdsDetected: number | null;
+    manualBirdsRecorded: number;
+    eggsInWindow: number;
+    mortalityReported: number;
+  };
+  varianceFlag: 'Normal' | 'Significant Drop Flagged' | 'Needs Verification (Missing Feed)';
+  flagDetail: string;
+  dataTruthfulnessNote: string;
+  sharedWithInstitution: boolean;
 }
 
 export interface AgriCreditVoucher {
@@ -699,6 +754,8 @@ export interface AgriCreditState {
   vouchers: AgriCreditVoucher[];
   redemptions: VoucherRedemption[];
   repayments?: CreditRepayment[];
+  valuationRules?: ValuationRules;
+  monitoringReports?: AssetMonitoringReport[];
 }
 
 export type MarketplaceCategory =

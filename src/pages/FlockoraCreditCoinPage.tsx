@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Caption1,
+  Checkbox,
   Dropdown,
   Field,
   Input,
@@ -15,23 +16,32 @@ import {
 import {
   ArrowTrendingLinesRegular,
   BuildingBankRegular,
+  CameraRegular,
   CheckmarkCircleRegular,
   DataBarVerticalRegular,
+  GlobeLocationRegular,
   InfoRegular,
   MoneyRegular,
   ShieldCheckmarkRegular,
   ShoppingBagRegular,
   SparkleRegular,
   WalletRegular,
+  WarningRegular,
 } from '@fluentui/react-icons';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import type { EmergencyNeedCategory } from '../api/types';
 import { SEED_CONNECT_STATE } from '../connect/connectSeed';
 import {
+  DEFAULT_VALUATION_RULES,
+  EMERGENCY_CATEGORY_META,
   FCC_APPROVED_INPUTS,
   SEED_AGRI_CREDIT,
+  assessEmergencySupport,
   calculateFccWalletSummary,
   calculateTrustScore,
+  computeBiologicalAssetValuation,
+  generateAssetMonitoringReport,
   mintBiologicalCollateralCertificate,
 } from '../finance/agriCredit';
 import { useAuth } from '../state/AuthProvider';
@@ -46,14 +56,15 @@ function assetUrl(path: string): string {
 import { RadialGauge } from '../components/VisualCharts';
 import { FormError } from '../components/PagePrimitives';
 
-export type FccWorkflowTab = 'wallet' | 'analysis' | 'request' | 'spend' | 'repay' | 'stakeholders';
+export type FccWorkflowTab = 'wallet' | 'analysis' | 'request' | 'spend' | 'repay' | 'monitoring' | 'stakeholders';
 
 const WORKFLOW_OPTIONS: Array<{ id: FccWorkflowTab; label: string; shortLabel: string }> = [
   { id: 'wallet', label: 'My Credit Wallet (Full Overview)', shortLabel: 'Wallet Overview' },
-  { id: 'analysis', label: 'Step 1 · Farm Data Analysis & Collateral', shortLabel: '1. Data Analysis' },
-  { id: 'request', label: 'Step 2 · Credit Limit & Loan Request', shortLabel: '2. Credit Approval' },
+  { id: 'analysis', label: 'Step 1 · Farm Data Analysis & Asset Valuation', shortLabel: '1. Data & Valuation' },
+  { id: 'request', label: 'Step 2 · Loan & Emergency Financing Request', shortLabel: '2. Credit & Emergency' },
   { id: 'spend', label: 'Step 3 · Access Funds (Approved Suppliers)', shortLabel: '3. Access Funds' },
   { id: 'repay', label: 'Step 4 · Automated Repayment After Sales', shortLabel: '4. Repayment' },
+  { id: 'monitoring', label: 'Step 5 · Evidence-Based Asset Monitoring', shortLabel: '5. Asset Monitoring' },
   { id: 'stakeholders', label: 'Stakeholders (Farmers · Banks · Gov) & SDGs', shortLabel: 'Stakeholders & SDGs' },
 ];
 
@@ -120,6 +131,26 @@ export function FlockoraCreditCoinPage() {
   const credit = state.extension.agriCredit ?? SEED_AGRI_CREDIT;
   const trust = useMemo(() => calculateTrustScore(state), [state]);
   const summary = useMemo(() => calculateFccWalletSummary(state), [state]);
+  const savedRules = credit.valuationRules ?? DEFAULT_VALUATION_RULES;
+  const [layerRate, setLayerRate] = useState(String(savedRules.layerBirdUgx));
+  const [broilerRate, setBroilerRate] = useState(String(savedRules.broilerBirdUgx));
+  const [dualRate, setDualRate] = useState(String(savedRules.dualPurposeBirdUgx));
+  const [trayRate, setTrayRate] = useState(String(savedRules.eggTrayUgx));
+
+  const valuationRules = useMemo(
+    () => ({
+      layerBirdUgx: Math.max(5000, Number(layerRate) || DEFAULT_VALUATION_RULES.layerBirdUgx),
+      broilerBirdUgx: Math.max(5000, Number(broilerRate) || DEFAULT_VALUATION_RULES.broilerBirdUgx),
+      dualPurposeBirdUgx: Math.max(5000, Number(dualRate) || DEFAULT_VALUATION_RULES.dualPurposeBirdUgx),
+      eggTrayUgx: Math.max(4000, Number(trayRate) || DEFAULT_VALUATION_RULES.eggTrayUgx),
+      healthAdjustmentFactor: savedRules.healthAdjustmentFactor,
+    }),
+    [layerRate, broilerRate, dualRate, trayRate, savedRules.healthAdjustmentFactor],
+  );
+  const valuation = useMemo(
+    () => computeBiologicalAssetValuation(state, valuationRules),
+    [state, valuationRules],
+  );
   const connectOrgs = (state.extension.connect ?? SEED_CONNECT_STATE).organizations.filter(
     (org) => org.category === 'bank' || org.category === 'sacco' || org.category === 'insurer',
   );
@@ -131,10 +162,35 @@ export function FlockoraCreditCoinPage() {
   const canDecideLoan = actor?.activeRoleId === 'financial_institution_rep' || actor?.activeRoleId === 'platform_super_admin';
   const isGovernmentViewer = actor?.activeRoleId === 'government_officer';
 
-  // Form states for the interactive 4-step workflow
+  const emergencyParam = searchParams.get('emergency') as EmergencyNeedCategory | null;
+  const hasEmergencyParam = Boolean(emergencyParam && emergencyParam in EMERGENCY_CATEGORY_META);
+
+  // Form states for the interactive workflow
   const [institutionName, setInstitutionName] = useState(financialPartners[0]?.name ?? 'Green Acre SACCO');
+  const [requestType, setRequestType] = useState<'input_credit' | 'emergency_financing'>(
+    hasEmergencyParam ? 'emergency_financing' : 'input_credit',
+  );
+  const [emergencyCategory, setEmergencyCategory] = useState<EmergencyNeedCategory>(
+    hasEmergencyParam && emergencyParam ? emergencyParam : 'feed_shortage',
+  );
+  const emergencyAssessment = useMemo(
+    () => assessEmergencySupport(state, emergencyCategory),
+    [state, emergencyCategory],
+  );
   const [requestedFcc, setRequestedFcc] = useState(String(summary.estimatedLimitFcc));
-  const [loanPurpose, setLoanPurpose] = useState('Poultry feeds, starter concentrates & cold-chain vaccines');
+  const [loanPurpose, setLoanPurpose] = useState(
+    hasEmergencyParam && emergencyParam
+      ? EMERGENCY_CATEGORY_META[emergencyParam].rationale
+      : 'Poultry feeds, starter concentrates & cold-chain vaccines',
+  );
+  const [consentGranted, setConsentGranted] = useState(true);
+  const [monitoringIntervalDays, setMonitoringIntervalDays] = useState('14');
+  const [repaymentDueDate, setRepaymentDueDate] = useState(
+    new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  );
+  const [lenderInterestRate, setLenderInterestRate] = useState('12');
+  const [simulateMissingFeed, setSimulateMissingFeed] = useState(false);
+
   const [selectedInputId, setSelectedInputId] = useState(FCC_APPROVED_INPUTS[0]!.id);
   const [inputQty, setInputQty] = useState('1');
   const [repaySource, setRepaySource] = useState<'Automated Egg Sales Deduction' | 'Poultry Offtake Settlement' | 'Manual Wallet Repayment'>('Automated Egg Sales Deduction');
@@ -149,16 +205,34 @@ export function FlockoraCreditCoinPage() {
   const walletDisplayBalance =
     summary.activeApprovedLimitFcc > 0 ? summary.activeApprovedLimitFcc : summary.estimatedLimitFcc;
 
-  const handleMintCollateral = async () => {
-    const cert = await mintBiologicalCollateralCertificate(state);
+  const handleSaveValuationRules = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     dispatch({
-      type: 'mint-collateral-certificate',
-      certificate: cert,
-      audit: makeAudit('FCC Collateral Certificate minted', `${cert.id} · Trust ${cert.trustScore}/100 (${cert.bcsMode})`),
+      type: 'update-valuation-rules',
+      rules: valuationRules,
+      audit: makeAudit('Updated asset valuation rules', valuation.methodologyNote),
     });
     setFeedback({
       ok: true,
-      text: `Step 1 Complete: Verified farm data into certificate ${cert.id} (Trust Score ${cert.trustScore}/100, estimated limit ${summary.estimatedLimitFcc.toLocaleString()} FCC).`,
+      text: `Valuation rules updated: Estimated poultry asset value UGX ${valuation.adjustedAssetValueUgx.toLocaleString()} (Credential limit ${valuation.recommendedCredentialLimitUgx.toLocaleString()} FCC).`,
+    });
+  };
+
+  const handleMintCollateral = async () => {
+    const baseCert = await mintBiologicalCollateralCertificate(state);
+    const cert = {
+      ...baseCert,
+      valuationUgx: valuation.adjustedAssetValueUgx,
+      valuationBreakdown: valuation.methodologyNote,
+    };
+    dispatch({
+      type: 'mint-collateral-certificate',
+      certificate: cert,
+      audit: makeAudit('FCC Collateral Certificate minted', `${cert.id} · Valuation UGX ${valuation.adjustedAssetValueUgx.toLocaleString()} · Trust ${cert.trustScore}/100`),
+    });
+    setFeedback({
+      ok: true,
+      text: `Step 1 Complete: Verified poultry asset credential ${cert.id} minted (Valuation UGX ${valuation.adjustedAssetValueUgx.toLocaleString()}, Trust Score ${cert.trustScore}/100).`,
     });
   };
 
@@ -168,6 +242,10 @@ export function FlockoraCreditCoinPage() {
       setFeedback({ ok: false, text: 'Only authorized Farmers or Farm Managers can submit collateralized loan requests.' });
       return;
     }
+    if (!consentGranted) {
+      setFeedback({ ok: false, text: 'Farmer consent is required before sharing farm asset credentials with a lender.' });
+      return;
+    }
     const amount = Number(requestedFcc);
     if (!Number.isFinite(amount) || amount < 50000) {
       setFeedback({ ok: false, text: 'Enter a valid loan limit of at least 50,000 FCC (1 FCC = UGX 1).' });
@@ -175,7 +253,12 @@ export function FlockoraCreditCoinPage() {
     }
     let certId = latestCert?.id;
     if (!certId) {
-      const minted = await mintBiologicalCollateralCertificate(state);
+      const baseMinted = await mintBiologicalCollateralCertificate(state);
+      const minted = {
+        ...baseMinted,
+        valuationUgx: valuation.adjustedAssetValueUgx,
+        valuationBreakdown: valuation.methodologyNote,
+      };
       certId = minted.id;
       dispatch({
         type: 'mint-collateral-certificate',
@@ -183,7 +266,9 @@ export function FlockoraCreditCoinPage() {
         audit: makeAudit('FCC Collateral Certificate minted', `${minted.id} · Trust ${minted.trustScore}/100`),
       });
     }
-    const appId = makeRecordId('FCC-LOAN').toUpperCase();
+    const intervalDays = Math.max(7, Number(monitoringIntervalDays) || 14);
+    const nextMonitoringDate = new Date(Date.now() + intervalDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const appId = makeRecordId(requestType === 'emergency_financing' ? 'FCC-EMG' : 'FCC-LOAN').toUpperCase();
     dispatch({
       type: 'submit-agri-credit-application',
       application: {
@@ -194,15 +279,26 @@ export function FlockoraCreditCoinPage() {
         institutionName,
         requestedAmountUgx: amount,
         purpose: loanPurpose.trim(),
+        requestType,
+        emergencyCategory: requestType === 'emergency_financing' ? emergencyCategory : undefined,
+        emergencySeverity: requestType === 'emergency_financing' ? emergencyAssessment.priority : undefined,
+        consentGranted,
+        authorizedScope: ['Trust Score', 'Asset Valuation & Monitoring Reports', 'Coop Production KPIs'],
+        monitoringIntervalDays: intervalDays,
+        nextMonitoringDate,
+        repaymentDueDate,
         trustScoreAtSubmission: trust.score,
         status: 'Pending independent assessment',
         createdAt: new Date().toISOString().slice(0, 10),
       },
-      audit: makeAudit('FCC loan request submitted', `${appId} · ${institutionName} · ${amount.toLocaleString()} FCC`),
+      audit: makeAudit(
+        requestType === 'emergency_financing' ? 'Emergency financing request submitted' : 'FCC loan request submitted',
+        `${appId} · ${institutionName} · ${amount.toLocaleString()} FCC · Next monitoring ${nextMonitoringDate}`,
+      ),
     });
     setFeedback({
       ok: true,
-      text: `Loan request ${appId} (${amount.toLocaleString()} FCC) sent to ${institutionName}. Independent Financial Institution review is required before credit activates.`,
+      text: `${requestType === 'emergency_financing' ? 'Emergency financing' : 'Loan'} request ${appId} (${amount.toLocaleString()} FCC) sent to ${institutionName} with monitoring scheduled on ${nextMonitoringDate}. Financial institution assessment remains independent.`,
     });
   };
 
@@ -214,12 +310,17 @@ export function FlockoraCreditCoinPage() {
     const app = credit.applications.find((a) => a.id === applicationId);
     if (!app) return;
     const voucherId = makeRecordId('FCC-VCH').toUpperCase();
+    const rate = Math.max(0, Number(lenderInterestRate) || 12);
     dispatch({
       type: 'decide-agri-credit-application',
       applicationId,
       decision,
       decidedBy: actor?.fullName ?? 'Financial Institution Officer',
       decidedAt: new Date().toISOString().slice(0, 10),
+      interestRatePercent: rate,
+      nextMonitoringDate: app.nextMonitoringDate ?? new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      repaymentDueDate: app.repaymentDueDate ?? repaymentDueDate,
+      lenderConditions: `Independent ${rate}% APR SACCO/Bank terms · Scheduled monitoring required`,
       voucher:
         decision === 'Approved'
           ? {
@@ -236,15 +337,38 @@ export function FlockoraCreditCoinPage() {
           : undefined,
       audit: makeAudit(
         `FCC loan ${decision.toLowerCase()}`,
-        `${applicationId} · ${decision === 'Approved' ? `Activated ${app.requestedAmountUgx.toLocaleString()} FCC (${voucherId})` : 'Declined'}`,
+        `${applicationId} · ${decision === 'Approved' ? `Activated ${app.requestedAmountUgx.toLocaleString()} FCC @ ${rate}% (${voucherId})` : 'Declined'}`,
       ),
     });
     setFeedback({
       ok: decision === 'Approved',
       text:
         decision === 'Approved'
-          ? `Approved by ${app.institutionName}! ${app.requestedAmountUgx.toLocaleString()} FCC is now live in the Credit Wallet (Voucher ${voucherId}).`
+          ? `Approved by ${app.institutionName} at ${rate}% APR! ${app.requestedAmountUgx.toLocaleString()} FCC is now live in the Credit Wallet (Voucher ${voucherId}).`
           : `Application ${applicationId} marked Rejected by ${app.institutionName}.`,
+    });
+  };
+
+  const handleGenerateMonitoringReport = () => {
+    const activeLoan = credit.applications.find((a) => a.status === 'Approved') ?? credit.applications[0];
+    const report = generateAssetMonitoringReport(state, {
+      certificateId: latestCert?.id ?? activeLoan?.certificateId ?? 'NO-CERT-BASELINE',
+      loanApplicationId: activeLoan?.id,
+      institutionName: activeLoan?.institutionName ?? institutionName,
+      scheduledDate: activeLoan?.nextMonitoringDate,
+      simulateMissingFeed,
+    });
+    dispatch({
+      type: 'generate-asset-monitoring-report',
+      report,
+      audit: makeAudit(
+        'Poultry asset monitoring report generated',
+        `${report.id} · Flag: ${report.varianceFlag} · Shared with ${report.institutionName}`,
+      ),
+    });
+    setFeedback({
+      ok: true,
+      text: `Monitoring report ${report.id} logged (${report.varianceFlag}) for ${report.institutionName}.`,
     });
   };
 
@@ -406,6 +530,14 @@ export function FlockoraCreditCoinPage() {
           <FormError>{feedback.text}</FormError>
         )
       ) : null}
+
+      <MessageBar intent="info">
+        <InfoRegular />
+        <MessageBarBody>
+          <MessageBarTitle>Digital Farm Credential Notice (Uganda Fort Portal &amp; Regional Pilot)</MessageBarTitle>
+          Flockora Credit Coin (FCC) is a traceable digital poultry asset credential — <strong>not a cryptocurrency or guaranteed loan</strong>. Participating SACCOs and banks retain full responsibility for eligibility, affordability, interest rates, and final loan decisions.
+        </MessageBarBody>
+      </MessageBar>
 
       {/* Core 3-Column Visual Stage: Farmer Hero | Interactive Credit Wallet | Radiant Coin + 4-Step Flow */}
       <section className="fcc-visual-stage" aria-label="Flockora Credit Coin ecosystem overview">
@@ -649,12 +781,67 @@ export function FlockoraCreditCoinPage() {
             ))}
           </div>
 
+          {/* Transparent Configurable Valuation Rules & Multi-Modal Evidence Boundaries */}
+          <Card className="content-card" style={{ marginTop: 14, background: '#f8fbf9', border: '1px solid #cce3d3' }}>
+            <div className="fcc-workspace-head" style={{ marginBottom: 8 }}>
+              <div>
+                <strong>Transparent Biological Asset Valuation · Estimated Asset Value: UGX {valuation.adjustedAssetValueUgx.toLocaleString()}</strong>
+                <Caption1 style={{ display: 'block', marginTop: 2 }}>
+                  Flock Asset: UGX {valuation.flockAssetUgx.toLocaleString()} · Egg Inventory: UGX {valuation.eggInventoryUgx.toLocaleString()} · Recommended Credential Limit: <strong>{valuation.recommendedCredentialLimitUgx.toLocaleString()} FCC</strong>
+                </Caption1>
+              </div>
+              <Badge appearance="tint" color="warning">Satellite = Structure Only (No Inside Bird Counting)</Badge>
+            </div>
+
+            <form className="expanded-form" onSubmit={handleSaveValuationRules}>
+              <Field label="Layer Value (UGX / bird)">
+                <Input type="number" min={5000} step={500} value={layerRate} onChange={(_, d) => setLayerRate(d.value)} />
+              </Field>
+              <Field label="Broiler Value (UGX / bird)">
+                <Input type="number" min={5000} step={500} value={broilerRate} onChange={(_, d) => setBroilerRate(d.value)} />
+              </Field>
+              <Field label="Dual-Purpose (UGX / bird)">
+                <Input type="number" min={5000} step={500} value={dualRate} onChange={(_, d) => setDualRate(d.value)} />
+              </Field>
+              <Field label="Egg Tray Value (UGX / 30 eggs)">
+                <Input type="number" min={4000} step={500} value={trayRate} onChange={(_, d) => setTrayRate(d.value)} />
+              </Field>
+              <Button type="submit" appearance="outline" style={{ alignSelf: 'end' }}>
+                Save Valuation Rules
+              </Button>
+            </form>
+
+            <div className="fcc-factor-grid" style={{ marginTop: 10 }}>
+              <div className="fcc-factor-item">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <CameraRegular /> <strong>Computer Vision &amp; Farm Cameras</strong>
+                </span>
+                <Caption1>Counts detected birds &amp; eggs cleanly per reviewed session ({(state.extension.visionSessions ?? []).length} session(s)).</Caption1>
+              </div>
+              <div className="fcc-factor-item">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <GlobeLocationRegular /> <strong>Satellite &amp; GIS Structure Check (Simulated)</strong>
+                </span>
+                <Caption1>Monitors farm perimeter &amp; poultry-house roofs only; never claims to count birds inside houses.</Caption1>
+              </div>
+              <div className="fcc-factor-item">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <DataBarVerticalRegular /> <strong>Digital Production Ledger</strong>
+                </span>
+                <Caption1>Recorded birds ({valuation.totalBirds}), eggs ({state.eggs.reduce((s, b) => s + b.count, 0)}), &amp; mortality logs.</Caption1>
+              </div>
+            </div>
+          </Card>
+
           <div className="hero-actions" style={{ marginTop: 12 }}>
             <Button appearance="primary" icon={<SparkleRegular />} onClick={() => void handleMintCollateral()}>
               Mint Biological Collateral Certificate
             </Button>
             <Button appearance="secondary" onClick={() => selectTab('request')}>
               Continue to Step 2 · Request Loan →
+            </Button>
+            <Button appearance="outline" onClick={() => selectTab('monitoring')}>
+              View Step 5 · Asset Monitoring
             </Button>
           </div>
 
@@ -663,7 +850,10 @@ export function FlockoraCreditCoinPage() {
               {credit.certificates.map((cert) => (
                 <div className="expanded-list-item" key={cert.id}>
                   <div>
-                    <strong>{cert.id} · {cert.farmName} ({cert.totalBirds} birds · Trust {cert.trustScore}/100)</strong>
+                    <strong>
+                      {cert.id} · {cert.farmName} ({cert.totalBirds} birds · Trust {cert.trustScore}/100
+                      {cert.valuationUgx ? ` · Asset Val. UGX ${cert.valuationUgx.toLocaleString()}` : ''})
+                    </strong>
                     <small>SHA-256: <code>{cert.sha256Digest.slice(0, 32)}…</code> · Mode: {cert.bcsMode}</small>
                   </div>
                   <Badge appearance="tint" color="success">{cert.status}</Badge>
@@ -696,6 +886,27 @@ export function FlockoraCreditCoinPage() {
 
           {!isGovernmentViewer ? (
             <form className="expanded-form" onSubmit={(e) => void handleSubmitLoanRequest(e)}>
+              <Field label="Financing Request Type" required>
+                <Dropdown
+                  aria-label="Financing request type"
+                  value={requestType === 'emergency_financing' ? 'Emergency Financing (Urgent Need)' : 'Working-Capital Input Credit'}
+                  selectedOptions={[requestType]}
+                  onOptionSelect={(_, d) => {
+                    if (d.optionValue === 'input_credit' || d.optionValue === 'emergency_financing') {
+                      setRequestType(d.optionValue);
+                      if (d.optionValue === 'emergency_financing') {
+                        const assessed = assessEmergencySupport(state, emergencyCategory);
+                        setRequestedFcc(String(assessed.estimatedSupportUgx));
+                        setLoanPurpose(assessed.rationale);
+                      }
+                    }
+                  }}
+                >
+                  <Option value="input_credit" text="Working-Capital Input Credit">Working-Capital Input Credit</Option>
+                  <Option value="emergency_financing" text="Emergency Financing (Urgent Need)">Emergency Financing (Urgent Need)</Option>
+                </Dropdown>
+              </Field>
+
               <Field label="Partner Financial Institution" required>
                 <Dropdown
                   aria-label="Partner Financial Institution"
@@ -713,6 +924,43 @@ export function FlockoraCreditCoinPage() {
                 </Dropdown>
               </Field>
 
+              {requestType === 'emergency_financing' ? (
+                <>
+                  <Field label="Emergency Need Category" required>
+                    <Dropdown
+                      aria-label="Emergency financing category"
+                      value={EMERGENCY_CATEGORY_META[emergencyCategory].label}
+                      selectedOptions={[emergencyCategory]}
+                      onOptionSelect={(_, d) => {
+                        if (d.optionValue && d.optionValue in EMERGENCY_CATEGORY_META) {
+                          const cat = d.optionValue as EmergencyNeedCategory;
+                          setEmergencyCategory(cat);
+                          const assessed = assessEmergencySupport(state, cat);
+                          setRequestedFcc(String(assessed.estimatedSupportUgx));
+                          setLoanPurpose(assessed.rationale);
+                        }
+                      }}
+                    >
+                      {(Object.keys(EMERGENCY_CATEGORY_META) as EmergencyNeedCategory[]).map((key) => (
+                        <Option key={key} value={key} text={EMERGENCY_CATEGORY_META[key].label}>
+                          {EMERGENCY_CATEGORY_META[key].label}
+                        </Option>
+                      ))}
+                    </Dropdown>
+                  </Field>
+
+                  <div className="expanded-form__wide" style={{ padding: '10px 12px', borderRadius: 10, background: '#fff7ed', border: '1px solid #fed7aa' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                      <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#9a3412' }}>
+                        <WarningRegular /> Automated Emergency Assessment · Est. {emergencyAssessment.estimatedSupportUgx.toLocaleString()} FCC
+                      </strong>
+                      <Badge appearance="filled" color="warning">{emergencyAssessment.priority}</Badge>
+                    </div>
+                    <Caption1 style={{ display: 'block', marginTop: 4 }}>{emergencyAssessment.farmReadinessSummary}</Caption1>
+                  </div>
+                </>
+              ) : null}
+
               <Field label="Requested Credit Limit (FCC · 1 FCC = UGX 1)" required>
                 <Input
                   type="number"
@@ -723,13 +971,46 @@ export function FlockoraCreditCoinPage() {
                 />
               </Field>
 
-              <Field label="Input Purpose (Feeds / Chicks / Vaccines)" required className="expanded-form__wide">
+              <Field label="Monitoring Interval (Days)">
+                <Dropdown
+                  aria-label="Monitoring interval days"
+                  value={`Every ${monitoringIntervalDays} days`}
+                  selectedOptions={[monitoringIntervalDays]}
+                  onOptionSelect={(_, d) => {
+                    if (d.optionValue) setMonitoringIntervalDays(String(d.optionValue));
+                  }}
+                >
+                  <Option value="7" text="Every 7 days">Every 7 days (Emergency Watch)</Option>
+                  <Option value="14" text="Every 14 days">Every 14 days (Bi-weekly)</Option>
+                  <Option value="30" text="Every 30 days">Every 30 days (Monthly)</Option>
+                </Dropdown>
+              </Field>
+
+              <Field label="Agreed Repayment Date">
+                <Input type="date" value={repaymentDueDate} onChange={(_, d) => setRepaymentDueDate(d.value)} />
+              </Field>
+
+              {canDecideLoan ? (
+                <Field label="Lender Interest Rate (% APR)">
+                  <Input type="number" min={0} max={45} step={0.5} value={lenderInterestRate} onChange={(_, d) => setLenderInterestRate(d.value)} />
+                </Field>
+              ) : null}
+
+              <Field label="Documented Purpose / Emergency Details" required className="expanded-form__wide">
                 <Input value={loanPurpose} onChange={(_, d) => setLoanPurpose(d.value)} />
               </Field>
 
+              <div className="expanded-form__wide">
+                <Checkbox
+                  checked={consentGranted}
+                  onChange={(_, d) => setConsentGranted(d.checked === true)}
+                  label="Farmer Consent: Authorize the selected financial institution to view my Trust Score, valuation breakdown, and scheduled monitoring reports on agreed dates."
+                />
+              </div>
+
               <div className="hero-actions expanded-form__wide">
                 <Button type="submit" appearance="primary" disabled={!canApplyCredit}>
-                  Submit FCC Loan Request
+                  {requestType === 'emergency_financing' ? 'Submit Emergency Financing Request' : 'Submit FCC Loan Request'}
                 </Button>
                 {!canDecideLoan ? (
                   <Button type="button" appearance="secondary" onClick={() => navigate('/auth')}>
@@ -747,8 +1028,17 @@ export function FlockoraCreditCoinPage() {
               {credit.applications.map((app) => (
                 <div className="expanded-list-item" key={app.id}>
                   <div>
-                    <strong>{app.id} · {app.farmerName} ({app.institutionName}) — {app.requestedAmountUgx.toLocaleString()} FCC</strong>
-                    <small>{app.purpose} · Certificate {app.certificateId} · Trust Score {app.trustScoreAtSubmission}/100</small>
+                    <strong>
+                      {app.id} · {app.farmerName} ({app.institutionName}) — {app.requestedAmountUgx.toLocaleString()} FCC
+                    </strong>
+                    <small>
+                      {app.requestType === 'emergency_financing' && app.emergencyCategory
+                        ? `[Emergency: ${EMERGENCY_CATEGORY_META[app.emergencyCategory].label}] `
+                        : ''}
+                      {app.purpose} · Cert {app.certificateId} · Trust {app.trustScoreAtSubmission}/100
+                      {app.nextMonitoringDate ? ` · Monitoring ${app.nextMonitoringDate}` : ''}
+                      {app.interestRatePercent !== undefined ? ` · Rate ${app.interestRatePercent}% APR` : ''}
+                    </small>
                   </div>
                   <div className="row-actions">
                     {app.status === 'Pending independent assessment' && canDecideLoan ? (
@@ -906,6 +1196,72 @@ export function FlockoraCreditCoinPage() {
               ))}
             </div>
           ) : null}
+        </Card>
+      ) : null}
+
+      {activeTab === 'monitoring' ? (
+        <Card className="content-card fcc-workspace-card">
+          <div className="fcc-workspace-head">
+            <div>
+              <Badge appearance="tint" color="informative">STEP 5 · POULTRY ASSET &amp; PRODUCTION MONITORING</Badge>
+              <h2>Evidence-Based Monitoring for Participating SACCOs &amp; Banks</h2>
+              <Body1 className="page-description">
+                Generates timestamped poultry asset reports combining computer vision counts, digital egg/flock records, and simulated GIS perimeter structure checks strictly for farmer-consented loans.
+              </Body1>
+            </div>
+            <Badge appearance="filled" color="success">
+              {(credit.monitoringReports ?? []).length} Report(s) Logged
+            </Badge>
+          </div>
+
+          <MessageBar intent="warning" style={{ marginBottom: 12 }}>
+            <InfoRegular />
+            <MessageBarBody>
+              <MessageBarTitle>Verification Truthfulness &amp; Privacy Boundaries</MessageBarTitle>
+              Satellite imagery monitors farm location &amp; poultry-house roofs only — it never claims to directly count birds or eggs inside houses. Missing images or camera feeds are flagged for human verification only and never treated as proof that poultry assets disappeared.
+            </MessageBarBody>
+          </MessageBar>
+
+          <div className="hero-actions" style={{ alignItems: 'center' }}>
+            <Button appearance="primary" icon={<DataBarVerticalRegular />} onClick={handleGenerateMonitoringReport}>
+              Generate Scheduled Monitoring Report
+            </Button>
+            <Checkbox
+              checked={simulateMissingFeed}
+              onChange={(_, d) => setSimulateMissingFeed(d.checked === true)}
+              label="Test missing camera / satellite feed handling"
+            />
+          </div>
+
+          {(credit.monitoringReports ?? []).length > 0 ? (
+            <div className="expanded-list" style={{ marginTop: 14 }}>
+              {(credit.monitoringReports ?? []).map((rep) => (
+                <div className="expanded-list-item" key={rep.id}>
+                  <div>
+                    <strong>
+                      {rep.id} · {rep.farmName} → {rep.institutionName} ({rep.generatedAt})
+                    </strong>
+                    <small>
+                      CV Detected: {rep.evidenceSources.cvBirdsDetected !== null ? `${rep.evidenceSources.cvBirdsDetected} birds` : 'Missing camera/CV feed'} ·
+                      Manual Records: {rep.evidenceSources.manualBirdsRecorded} birds · Eggs: {rep.evidenceSources.eggsInWindow} ·
+                      GIS Structure: {rep.evidenceSources.satelliteMode}
+                    </small>
+                    <small style={{ display: 'block', marginTop: 2 }}>{rep.flagDetail}</small>
+                  </div>
+                  <Badge
+                    appearance="tint"
+                    color={rep.varianceFlag === 'Normal' ? 'success' : rep.varianceFlag === 'Significant Drop Flagged' ? 'danger' : 'warning'}
+                  >
+                    {rep.varianceFlag}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Caption1 style={{ display: 'block', marginTop: 10 }}>
+              No monitoring reports generated yet. Click “Generate Scheduled Monitoring Report” to produce an evidence-backed lender snapshot.
+            </Caption1>
+          )}
         </Card>
       ) : null}
 

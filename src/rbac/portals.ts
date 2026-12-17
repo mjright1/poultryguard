@@ -144,10 +144,11 @@ export const PORTAL_DEFINITIONS: Record<PortalId, PortalDefinition> = {
         label: '9. Flockora Credit Coin',
         items: [
           { id: 'fcc-wallet', label: 'FCC Credit Wallet', route: '/credit-coin', requiredResource: 'local_voice', requiredAction: 'view' },
-          { id: 'fcc-analysis', label: '1. Farm Data Analysis', route: '/credit-coin?tab=analysis', requiredResource: 'farm_records', requiredAction: 'view' },
-          { id: 'fcc-request', label: '2. Credit Approval & Limits', route: '/credit-coin?tab=request', requiredResource: 'farm_records', requiredAction: 'export' },
+          { id: 'fcc-analysis', label: '1. Data & Valuation', route: '/credit-coin?tab=analysis', requiredResource: 'farm_records', requiredAction: 'view' },
+          { id: 'fcc-request', label: '2. Credit & Emergency', route: '/credit-coin?tab=request', requiredResource: 'farm_records', requiredAction: 'export' },
           { id: 'fcc-spend', label: '3. Access Funds (Feeds/Meds)', route: '/credit-coin?tab=spend', requiredResource: 'marketplace', requiredAction: 'view' },
           { id: 'fcc-repay', label: '4. Automated Repayment', route: '/credit-coin?tab=repay', requiredResource: 'farm_records', requiredAction: 'view' },
+          { id: 'fcc-monitoring', label: '5. Asset Monitoring', route: '/credit-coin?tab=monitoring', requiredResource: 'farm_records', requiredAction: 'view' },
           { id: 'fcc-stakeholders', label: 'Stakeholders & SDGs', route: '/credit-coin?tab=stakeholders', requiredResource: 'local_voice', requiredAction: 'view' },
         ],
       },

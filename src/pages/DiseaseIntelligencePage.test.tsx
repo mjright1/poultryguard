@@ -122,4 +122,49 @@ describe('FLOCKORA Disease Intelligence Centre', () => {
       await screen.findByText(/Own-farm clinical, Computer Vision, and sensor health signals are restricted/i),
     ).toBeInTheDocument();
   }, 15000);
+
+  it('provides Local Herbal Solutions & Research Centre with Fort Portal filtering, research rigor guardrails, and FCC emergency escalation', async () => {
+    render(
+      <FluentProvider theme={lightTheme}>
+        <MemoryRouter>
+          <AuthProvider>
+            <FarmProvider>
+              <SwitchUserHelper userId="user-farmer-samuel" />
+              <DiseaseIntelligencePage />
+            </FarmProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </FluentProvider>,
+    );
+
+    // Configurable regional risk zone selector + Fort Portal sentinel check
+    const radiusCombo = await screen.findByRole('combobox', { name: /Risk zone radius km/i });
+    fireEvent.click(radiusCombo);
+    fireEvent.click(await screen.findByRole('option', { name: /All Pilot Corridors \(Incl\. Fort Portal\)/i }));
+    expect(await screen.findByText(/Gumboro \/ Newcastle Sentinel Watch \(Fort Portal Pilot Zone\)/i)).toBeInTheDocument();
+
+    // Switch to Local Herbal Solutions & Research tab
+    fireEvent.click(screen.getByRole('tab', { name: /Local Herbal Solutions & Research/i }));
+    expect(await screen.findByText(/Scientific Rigor Guardrail/i)).toBeInTheDocument();
+
+    // Unverified herbal record hidden unless research-required toggle is checked
+    expect(screen.queryByText(/Vernonia amygdalina/i)).not.toBeInTheDocument();
+    const pendingToggle = screen.getByRole('checkbox', { name: /Include entries requiring further research/i });
+    fireEvent.click(pendingToggle);
+    expect(await screen.findByText(/Vernonia amygdalina/i)).toBeInTheDocument();
+    expect(screen.getByText(/Traditional Practice — Requires Further Research/i)).toBeInTheDocument();
+
+    // Filter to Fort Portal & Western Uganda -> Neem / Azadirachta indica & Moringa remain visible
+    const regionCombo = screen.getByRole('combobox', { name: /Filter herbal resources by region/i });
+    fireEvent.click(regionCombo);
+    fireEvent.click(await screen.findByRole('option', { name: /Fort Portal \(Kabarole\)/i }));
+    expect(await screen.findByText(/Azadirachta indica/i)).toBeInTheDocument();
+
+    // Own-farm photo symptom pre-screen check
+    fireEvent.click(screen.getByRole('tab', { name: /Own-Farm Signals & Sensors/i }));
+    const fileInput = await screen.findByLabelText(/Upload poultry symptom photo or video/i);
+    const mockFile = new File(['mock-img'], 'chick-eye.jpg', { type: 'image/jpeg' });
+    fireEvent.change(fileInput, { target: { files: [mockFile] } });
+    expect(await screen.findByText(/Attached "chick-eye\.jpg"/i)).toBeInTheDocument();
+  }, 15000);
 });

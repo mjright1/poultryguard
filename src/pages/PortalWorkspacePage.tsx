@@ -316,15 +316,21 @@ export function PortalWorkspacePage({ portalId }: PortalWorkspaceProps) {
               ))}
             </Card>
             <Card className="content-card">
-              <strong>Agri-Credit Input Line Applications</strong>
+              <strong>Agri-Credit Input Line &amp; Emergency Financing Applications</strong>
               {credit.applications.length === 0 ? (
-                <Caption1>No pending applications yet. Farmers apply from Finance using a minted Biological Collateral Certificate.</Caption1>
+                <Caption1>No pending applications yet. Farmers apply from Flockora Credit Coin or Finance using a minted Biological Collateral Certificate.</Caption1>
               ) : (
                 credit.applications.map((app) => (
                   <Card key={app.id} className="record-row" style={{ marginTop: 8 }}>
                     <div className="record-row__main">
-                      <strong>{app.id} · {app.farmerName} ({app.farmName}) — UGX {app.requestedAmountUgx.toLocaleString()}</strong>
-                      <Caption1>{app.purpose} · Certificate {app.certificateId} · Score {app.trustScoreAtSubmission}/100</Caption1>
+                      <strong>
+                        {app.id} · {app.farmerName} ({app.farmName}) — UGX {app.requestedAmountUgx.toLocaleString()}
+                        {app.requestType === 'emergency_financing' ? ' [EMERGENCY]' : ''}
+                      </strong>
+                      <Caption1>
+                        {app.purpose} · Certificate {app.certificateId} · Score {app.trustScoreAtSubmission}/100
+                        {app.nextMonitoringDate ? ` · Monitoring: ${app.nextMonitoringDate}` : ''}
+                      </Caption1>
                     </div>
                     {app.status === 'Pending independent assessment' ? (
                       <div className="row-actions">
@@ -338,6 +344,22 @@ export function PortalWorkspacePage({ portalId }: PortalWorkspaceProps) {
                 ))
               )}
             </Card>
+            {(credit.monitoringReports ?? []).length > 0 ? (
+              <Card className="content-card">
+                <strong>Consented Poultry Asset Monitoring Reports ({(credit.monitoringReports ?? []).length})</strong>
+                {(credit.monitoringReports ?? []).map((rep) => (
+                  <Card key={rep.id} className="record-row" style={{ marginTop: 8 }}>
+                    <div className="record-row__main">
+                      <strong>{rep.id} · {rep.farmName} ({rep.scheduledDate})</strong>
+                      <Caption1>
+                        CV Count: {rep.evidenceSources.cvBirdsDetected ?? 'Missing feed'} · Manual Count: {rep.evidenceSources.manualBirdsRecorded} · {rep.flagDetail}
+                      </Caption1>
+                    </div>
+                    <Badge appearance="tint" color={rep.varianceFlag === 'Normal' ? 'success' : 'warning'}>{rep.varianceFlag}</Badge>
+                  </Card>
+                ))}
+              </Card>
+            ) : null}
             <div className="table-scroll">
               <Table aria-label="Consented farmer records">
                 <TableHeader>

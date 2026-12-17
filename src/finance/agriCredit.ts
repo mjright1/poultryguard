@@ -1,4 +1,11 @@
-import type { AgriCreditState, BiologicalCollateralCertificate, FarmState } from '../api/types';
+import type {
+  AgriCreditState,
+  AssetMonitoringReport,
+  BiologicalCollateralCertificate,
+  EmergencyNeedCategory,
+  FarmState,
+  ValuationRules,
+} from '../api/types';
 import { computeSha256Hex } from '../cloud/huaweiAdapters';
 import { makeRecordId } from '../utils/records';
 
@@ -12,13 +19,200 @@ export interface TrustScoreBreakdown {
   }>;
 }
 
+export const DEFAULT_VALUATION_RULES: ValuationRules = {
+  layerBirdUgx: 24000,
+  broilerBirdUgx: 18000,
+  dualPurposeBirdUgx: 21000,
+  eggTrayUgx: 12000,
+  healthAdjustmentFactor: 0.92,
+};
+
 export const SEED_AGRI_CREDIT: AgriCreditState = {
   certificates: [],
   applications: [],
   vouchers: [],
   redemptions: [],
   repayments: [],
+  valuationRules: DEFAULT_VALUATION_RULES,
+  monitoringReports: [],
 };
+
+export const EMERGENCY_CATEGORY_META: Record<
+  EmergencyNeedCategory,
+  { label: string; suggestedUgx: number; priority: 'Urgent (24-48h)' | 'High Priority' | 'Standard'; rationale: string }
+> = {
+  feed_shortage: {
+    label: 'Poultry feed shortages',
+    suggestedUgx: 450000,
+    priority: 'Urgent (24-48h)',
+    rationale: 'Prevents acute egg production collapse & cannibalism by bridging layer/broiler mash bags directly from verified feed suppliers.',
+  },
+  disease_outbreak: {
+    label: 'Disease outbreaks',
+    suggestedUgx: 380000,
+    priority: 'Urgent (24-48h)',
+    rationale: 'Covers immediate quarantine disinfectants, diagnostics, and veterinary response during suspected Newcastle/Gumboro/Coccidiosis threats.',
+  },
+  veterinary_expense: {
+    label: 'Veterinary expenses',
+    suggestedUgx: 220000,
+    priority: 'High Priority',
+    rationale: 'Funds licensed avian veterinary farm visits, post-mortem lab assays, and verified treatment prescriptions.',
+  },
+  vaccination_biosecurity: {
+    label: 'Vaccination and biosecurity supplies',
+    suggestedUgx: 260000,
+    priority: 'High Priority',
+    rationale: 'Secures cold-chain vaccines, footbath virucides, and house PPE before scheduled flock immunization windows.',
+  },
+  water_equipment_failure: {
+    label: 'Water and equipment failures',
+    suggestedUgx: 320000,
+    priority: 'Urgent (24-48h)',
+    rationale: 'Replaces failed nipple drinkers, solar water pumps, or brooder heaters flagged by low house water telemetry.',
+  },
+  other_emergency: {
+    label: 'Other verified operational emergencies',
+    suggestedUgx: 250000,
+    priority: 'Standard',
+    rationale: 'Assesses documented storm damage, predator barrier repair, or urgent cold-chain backup requirements.',
+  },
+};
+
+export interface ValuationBreakdownResult {
+  totalBirds: number;
+  flockAssetUgx: number;
+  eggInventoryUgx: number;
+  adjustedAssetValueUgx: number;
+  recommendedCredentialLimitUgx: number;
+  methodologyNote: string;
+}
+
+export function computeBiologicalAssetValuation(
+  state: FarmState,
+  customRules?: ValuationRules,
+): ValuationBreakdownResult {
+  const rules = customRules ?? state.extension.agriCredit?.valuationRules ?? DEFAULT_VALUATION_RULES;
+  let totalBirds = 0;
+  let flockAssetUgx = 0;
+
+  for (const flock of state.flocks) {
+    totalBirds += flock.birds;
+    const isBroiler = flock.productionType?.toLowerCase().includes('broiler') || flock.breed.toLowerCase().includes('broiler');
+    const isLayer = flock.productionType?.toLowerCase().includes('layer') || flock.breed.toLowerCase().includes('layer');
+    const rate = isBroiler ? rules.broilerBirdUgx : isLayer ? rules.layerBirdUgx : rules.dualPurposeBirdUgx;
+    flockAssetUgx += flock.birds * rate;
+  }
+
+  const totalEggs = state.eggs.reduce((sum, e) => sum + e.count, 0);
+  const eggTrays = totalEggs / 30;
+  const eggInventoryUgx = Math.round(eggTrays * rules.eggTrayUgx);
+
+  const healthyCount = state.flocks.filter((f) => f.health === 'Healthy').length;
+  const healthRatio = state.flocks.length > 0 ? healthyCount / state.flocks.length : 1;
+  const effectiveFactor = Number((rules.healthAdjustmentFactor * (0.75 + 0.25 * healthRatio)).toFixed(2));
+  const adjustedAssetValueUgx = Math.round((flockAssetUgx + eggInventoryUgx) * effectiveFactor);
+
+  // Prudent 25%–35% seasonal working-capital credential ratio based on Trust Score (capped sustainably)
+  const trust = calculateTrustScore(state);
+  const ratio = 0.2 + (trust.score / 100) * 0.15;
+  const recommendedCredentialLimitUgx = Math.max(
+    100000,
+    Math.min(5000000, Math.round((adjustedAssetValueUgx * ratio) / 10000) * 10000),
+  );
+
+  return {
+    totalBirds,
+    flockAssetUgx,
+    eggInventoryUgx,
+    adjustedAssetValueUgx,
+    recommendedCredentialLimitUgx,
+    methodologyNote: `Configurable rules: Layer UGX ${rules.layerBirdUgx.toLocaleString()}/bird, Broiler UGX ${rules.broilerBirdUgx.toLocaleString()}/bird, Dual UGX ${rules.dualPurposeBirdUgx.toLocaleString()}/bird, Egg tray UGX ${rules.eggTrayUgx.toLocaleString()} × health factor ${effectiveFactor}.`,
+  };
+}
+
+export function assessEmergencySupport(state: FarmState, category: EmergencyNeedCategory) {
+  const meta = EMERGENCY_CATEGORY_META[category];
+  const trust = calculateTrustScore(state);
+  const totalBirds = state.flocks.reduce((sum, f) => sum + f.birds, 0);
+  const openAlerts = state.extension.alerts.filter((a) => a.status === 'Open').length;
+  const lowWaterHouses = state.extension.houses.filter((h) => (h.waterLevelPercent ?? 80) <= 35).length;
+
+  const scaleFactor = Math.max(0.6, Math.min(2.2, totalBirds / 900 || 1));
+  const estimatedSupportUgx = Math.round((meta.suggestedUgx * scaleFactor) / 10000) * 10000;
+
+  return {
+    categoryLabel: meta.label,
+    priority: meta.priority,
+    estimatedSupportUgx,
+    rationale: meta.rationale,
+    farmReadinessSummary: `Trust Score ${trust.score}/100 · ${totalBirds.toLocaleString()} active birds · ${openAlerts} open farm alert(s)${lowWaterHouses > 0 ? ` · ${lowWaterHouses} low-water house(s)` : ''}. Referred for independent SACCO/Bank decision.`,
+  };
+}
+
+export function generateAssetMonitoringReport(
+  state: FarmState,
+  params: {
+    certificateId: string;
+    loanApplicationId?: string;
+    institutionName: string;
+    scheduledDate?: string;
+    simulateMissingFeed?: boolean;
+  },
+): AssetMonitoringReport {
+  const manualBirdsRecorded = state.flocks.reduce((sum, f) => sum + f.birds, 0);
+  const visionSessions = state.extension.visionSessions ?? [];
+  const latestFlockVision = visionSessions.find((v) => v.mode === 'flock_vision');
+  const cvBirdsDetected = params.simulateMissingFeed
+    ? null
+    : latestFlockVision
+      ? (latestFlockVision.reviewedCount ?? latestFlockVision.originalDetectedCount)
+      : state.captures[0]?.suggestedCount ?? null;
+
+  const eggsInWindow = state.eggs.reduce((sum, b) => sum + b.count, 0);
+  const mortalityReported = state.flocks.reduce((sum, f) => sum + (f.mortality ?? 0), 0);
+
+  let varianceFlag: AssetMonitoringReport['varianceFlag'] = 'Normal';
+  let flagDetail = 'Digital flock records, egg production, and facility check align within expected tolerance.';
+
+  if (cvBirdsDetected === null) {
+    varianceFlag = 'Needs Verification (Missing Feed)';
+    flagDetail =
+      'Recent camera/CV bird count feed is missing or awaiting capture. Missing imagery is flagged for verification only and NEVER treated as proof that poultry assets disappeared.';
+  } else if (manualBirdsRecorded > 0 && Math.abs(manualBirdsRecorded - cvBirdsDetected) / manualBirdsRecorded > 0.15) {
+    varianceFlag = 'Significant Drop Flagged';
+    flagDetail = `Detected vs recorded variance (${cvBirdsDetected} CV vs ${manualBirdsRecorded} manual) exceeds 15% threshold. Flagged for farmer & SACCO field follow-up.`;
+  } else if (mortalityReported > Math.max(25, manualBirdsRecorded * 0.05)) {
+    varianceFlag = 'Significant Drop Flagged';
+    flagDetail = `Elevated cumulative mortality (${mortalityReported} birds) requires biosecurity & lender monitoring review.`;
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    id: makeRecordId('MON-RPT').toUpperCase(),
+    loanApplicationId: params.loanApplicationId,
+    certificateId: params.certificateId,
+    farmName: state.settings.farmName,
+    institutionName: params.institutionName,
+    scheduledDate: params.scheduledDate ?? today,
+    generatedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+    monitoringWindowOpen: true,
+    evidenceSources: {
+      satelliteStructureNote:
+        'Simulated GIS perimeter & poultry-house roof structure check (Kampala / Fort Portal corridor). Satellite imagery checks farm structures only — it cannot count birds or eggs inside houses.',
+      satelliteMode: params.simulateMissingFeed ? 'Missing' : 'Simulated GIS Perimeter Check',
+      cvBirdsDetected,
+      manualBirdsRecorded,
+      eggsInWindow,
+      mortalityReported,
+    },
+    varianceFlag,
+    flagDetail,
+    dataTruthfulnessNote:
+      'Distinguishes detected CV counts, manually logged records, and simulated GIS structure checks. Missing images/feeds are flagged for verification only.',
+    sharedWithInstitution: true,
+  };
+}
 
 export interface FccApprovedInputItem {
   id: string;
